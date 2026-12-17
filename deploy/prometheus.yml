@@ -1,0 +1,56 @@
+# ============================================================
+#  BookMe Prometheus Configuration
+# ============================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: bookme-prod
+    region: us-east-1
+
+# Alerting (configure alertmanager before enabling)
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+scrape_configs:
+  # ── BookMe API metrics ────────────────────────────────────
+  - job_name: 'bookme-api'
+    static_configs:
+      - targets: ['bookme-api:3001']
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+    scrape_timeout: 10s
+
+  # ── BookMe API health endpoint ────────────────────────────
+  - job_name: 'bookme-health'
+    static_configs:
+      - targets: ['bookme-api:3001']
+    metrics_path: '/api/health'
+    scrape_interval: 30s
+    scrape_timeout: 5s
+
+  # ── Redis exporter (if redis-exporter added) ─────────────
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['bookme-redis:6379']
+
+  # ── Node Exporter (host metrics) ──────────────────────────
+  - job_name: 'node'
+    static_configs:
+      - targets: ['bookme-node-exporter:9100']
+    scrape_interval: 15s
+
+  # ── Nginx metrics (if nginx-prometheus-exporter added) ───
+  # - job_name: 'nginx'
+  #   static_configs:
+  #     - targets: ['bookme-nginx:9113']
+
+  # ── Self-monitoring ──────────────────────────────────────
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']

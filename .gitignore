@@ -1,0 +1,26 @@
+node_modules/
+dist/
+build/
+*.db
+.env
+.env.local
+.env.production
+logs/
+uploads/
+.cache/
+.DS_Store
+*.log
+
+# Local secrets and backups
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.bak
+*.bak-*
+*.sqlite*
+*.db-*
+*.pem
+*.key
+.test-data/
+backups/
