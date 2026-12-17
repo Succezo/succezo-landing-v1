@@ -1085,7 +1085,7 @@ function LeadManager() {
   );
 }
 
-export { TrafficChart, DashboardStats, BookingDetailModal };
+export { TrafficChart, BookingDetailModal };
 
 function BookingDetailModal({ booking, onClose }) {
   if (!booking) return null;

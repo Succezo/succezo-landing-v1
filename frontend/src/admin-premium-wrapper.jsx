@@ -3,7 +3,7 @@
  * Integrates all premium admin components with theme, search, notifications
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { ThemeProvider, useTheme, injectAnimations } from './design-system';
+import { ThemeProvider, useTheme, injectAnimations } from './theme-engine.jsx';
 import { I18nProvider } from './i18n';
 import {
   AdminLayout, AdminDashboard, PremiumDataTable, FormBuilder, PageBuilder,

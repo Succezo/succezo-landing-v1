@@ -110,7 +110,7 @@ export const THEMES = {
 
 // ── Theme Context ──────────────────────────────────────────
 
-import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useRef, useState, useCallback, useEffect, useMemo } from 'react';
 
 const ThemeContext = createContext(null);
 
@@ -396,7 +396,7 @@ html { scroll-behavior: smooth; }
 
 // ── 3D Card Component ──────────────────────────────────────
 
-import { useRef, useState, useCallback, useEffect } from 'react';
+
 
 export function Card3D({ children, className = '', intensity = 15, ...props }) {
   const ref = useRef(null);

@@ -2,7 +2,7 @@
  * Meeting Management — Meeting types, triggers, links, availability, video rooms
  */
 import { useState, useEffect } from 'react';
-import { api } from '../../utils/api-client';
+import { api } from './utils/api-client';
 
 export function MeetingManagement({ adminId }) {
   const [tab, setTab] = useState('types');

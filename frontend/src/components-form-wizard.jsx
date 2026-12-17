@@ -3,7 +3,7 @@
  * Multi-step forms, chat wizard mode, field builder, submission tracking
  */
 import { useState, useEffect } from 'react';
-import { api } from '../../utils/api-client';
+import { api } from './utils/api-client';
 
 export function FormWizardBuilder({ adminId }) {
   const [forms, setForms] = useState([]);

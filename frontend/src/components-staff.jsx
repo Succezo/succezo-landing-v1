@@ -2,7 +2,7 @@
  * Staff & Resource Management
  */
 import { useState, useEffect } from 'react';
-import { api } from '../../utils/api-client';
+import { api } from './utils/api-client';
 
 export function StaffManagement({ adminId }) {
   const [staff, setStaff] = useState([]);

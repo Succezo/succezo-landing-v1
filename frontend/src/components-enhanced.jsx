@@ -13,7 +13,7 @@ import { Card3D, Card3DGlass, Card3DSpotlight, Card3DShine,
   BadgePremium, StatCard3D, ModalPremium, EmptyState,
   LoadingSpinner, SkeletonCard, SkeletonText } from './components-animations.jsx';
 
-import { api } from './api.js';
+import { api } from './utils/api-client.js';
 import { useAuth } from './AuthContext.jsx';
 
 // ═══════════════════════════════════════════════════════════════

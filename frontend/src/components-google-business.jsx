@@ -120,9 +120,8 @@ const mockQuestions = [
   { id: 13, question: 'What is the maximum number of users per plan?', author: 'Mia Thompson', date: '2026-08-31', answered: true, answer: 'Our Starter plan supports up to 5 users, Pro supports 25, and Enterprise has no limit. Custom plans are available for organizations with specific needs.' },
   { id: 14, question: 'Is there an API available for custom integrations?', author: 'Nick Parker', date: '2026-08-30', answered: true, answer: 'Yes, we offer a RESTful API and GraphQL endpoint for all Pro and Enterprise plans. Documentation is available at developers.bos.ai with SDKs for Python, Node.js, and Ruby.' },
   { id: 15, question: 'How often do you release updates?', author: 'Olivia Davis', date: '2026-08-29', answered: false, answer: '' },
-  { id: 16, question: 'Do you have SOC 2 compliance?', author: 'Paul White', date: '2026-08-28', answered: true, answer: 'Yes, BOS AI is SOC 2 Type II certified. We undergo annual audits and maintain strict data handling procedures. Security is our top priority.' },
-];
-];
+  { id: 16, question: 'Do you have SOC 2 compliance?', author: 'Paul White', date: '2026-08-28', answered: true, answer: 'Please contact the business for current compliance documentation.' },
+ ];
 
 const mockInsights = {
   totalViews: 187420,

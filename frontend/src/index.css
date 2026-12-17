@@ -49,7 +49,7 @@ body {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
 }
-.textarea { @apply resize-vertical; min-height: 100px; }
+.textarea { @apply resize-y; min-height: 100px; }
 
 .label { @apply block text-sm font-medium mb-1.5; color: var(--text); }
 

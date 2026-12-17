@@ -254,7 +254,7 @@ export function CrmLeads({ setPage }) {
                   <tr key={l.id} className="border-b hover:bg-gray-50 cursor-pointer" onClick={() => setSelected(l)}>
                     <td className="p-3 font-medium">{l.full_name || l.email}</td>
                     <td className="p-3 text-gray-600">{l.email}</td>
-                    <td className="p-3">{l.company || '-'</td>
+                    <td className="p-3">{l.company || '-'}</td>
                     <td className="p-3"><span className="px-2 py-1 rounded-full text-xs" style={{ background: (status?.color || '#94a3b8') + '20', color: status?.color || '#64748b' }}>{status?.name || 'New'}</span></td>
                     <td className="p-3"><span className="px-2 py-1 rounded-full text-xs" style={{ background: (stage?.color || '#6366f1') + '20', color: stage?.color || '#6366f1' }}>{stage?.name || '-'}</span></td>
                     <td className="p-3">

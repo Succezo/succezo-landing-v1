@@ -1533,6 +1533,17 @@ function CrmPage() {
 
 // ── Root App ───────────────────────────────────────────────
 function AppContent() {
+  const { pathname } = useLocation();
+  if (/^\/(book|manage|booking|invite|password-reset|forgot-password)(\/|$)/.test(pathname)) {
+    return <Routes>
+      <Route path="/book/:pageId" element={<PublicBookingPage />} />
+      <Route path="/manage/:token" element={<PublicBookingPage />} />
+      <Route path="/booking/:token" element={<CustomerPortal />} />
+      <Route path="/invite/accept" element={<InviteAcceptPage />} />
+      <Route path="/password-reset" element={<EnhancedLoginPage view="reset" />} />
+      <Route path="/forgot-password" element={<EnhancedLoginPage view="forgot" />} />
+    </Routes>;
+  }
   const { admin } = useAuth();
   const setupDone = localStorage.getItem('bookme_setup');
 
@@ -1547,7 +1558,7 @@ function AppContent() {
   return (
     <Routes>
       <Route path="/login" element={<Navigate to="/dashboard" />} />
-      <Route path="/" element={<Protected><Sidebar><Outlet /></Outlet></Protected>}>
+      <Route path="/" element={<Protected><Sidebar><Outlet /></Sidebar></Protected>}>
         <Route index element={<Navigate to="/dashboard" />} />
         <Route path="dashboard" element={<ControlCenter />} />
         <Route path="pages" element={<PagesPage />} />
@@ -1633,11 +1644,11 @@ function AppContent() {
         <Route path="marketing/*" element={<ModulePage title="Sales & Marketing" icon="📢"><SalesMarketing /></ModulePage>} />
         {/* v11 PHARMA DOMAIN */}
         <Route path="pharma/*" element={<ModulePage title="Pharmacy & Pharma" icon="💊"><PharmaDomain /></ModulePage>} />
-        <Route path="pages/:id/preview" element={<Protected><LandingPreviewPage /></Protected>} />
-        <Route path="backups" element={<Protected><ModulePage title="Backups" icon="💾"><BackupManager /></ModulePage>} />
-        <Route path="team-management" element={<Protected><TeamManagement /></Protected>} />
-        <Route path="maintenance-toggle" element={<Protected><MaintenanceToggle /></Protected>} />
-        <Route path="campaigns" element={<Protected><ModulePage title="Campaigns & Newsletters" icon="📧"><CampaignManager /></ModulePage>} />
+        <Route path="pages/:id/preview" element={<LandingPreviewPage />} />
+        <Route path="backups" element={<ModulePage title="Backups" icon="💾"><BackupManager /></ModulePage>} />
+        <Route path="team-management" element={<TeamManagement />} />
+        <Route path="maintenance-toggle" element={<MaintenanceToggle />} />
+        <Route path="campaigns" element={<ModulePage title="Campaigns & Newsletters" icon="📧"><CampaignManager /></ModulePage>} />
       </Route>
       {/* PUBLIC ROUTES (no auth required) */}
       <Route path="/book/:pageId" element={<PublicBookingPage />} />

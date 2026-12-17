@@ -16,7 +16,7 @@ import {
 // ═══════════════════════════════════════════════════════════
 
 export {
-  PaymentDashboard, PaymentTransactions, InvoiceManager, SubscriptionManager,
+  PaymentDashboard, PaymentTransactions, SubscriptionManager,
   RefundManager, PaymentMethods, PaymentGatewaySetup, DisputeManager
 };
 
@@ -61,7 +61,7 @@ function PaymentDashboard() {
                 </div>
                 <div className="text-right">
                   <p className={`font-bold ${t.type === 'refund' ? 'text-amber-400' : 'text-green-400'}`}>
-                    {t.type === 'refund' ? '-' : ''}{t.amount > 0 ? '$' + t.amount : '$0}
+                    {t.type === 'refund' ? '-' : ''}{t.amount > 0 ? '$' + t.amount : '$0'}
                   </p>
                   <BadgePremium variant={t.status === 'succeeded' ? 'success' : t.status === 'refunded' ? 'warning' : 'error'}>{t.status}</BadgePremium>
                 </div>
@@ -404,8 +404,8 @@ function DisputeManager() {
 // ═══════════════════════════════════════════════════════════
 
 export {
-  ShipmentDashboard, ShipmentList, ShipmentDetail, TrackingWidget,
-  RateCalculator, ReturnManagement, CarrierSetup, ShipmentAutomation
+  ShipmentDashboard, TrackingWidget,
+  RateCalculator, ReturnManagement, CarrierSetup
 };
 
 function ShipmentDashboard() {
@@ -670,10 +670,10 @@ function CarrierSetup() {
 // ═══════════════════════════════════════════════════════════
 
 export {
-  CrmDashboard, CrmContacts, CrmCompanies, CrmDeals, CrmPipelineBoard,
-  CrmActivities, CrmTasks, CrmNotes, CrmTags, CrmSegments,
+  CrmDashboard, CrmContacts, CrmPipelineBoard,
+  CrmTags, CrmSegments,
   LeadScoring, EmailTemplates, EmailSequences, WorkflowAutomation,
-  CustomFields, SalesForecast, Appointments
+  SalesForecast
 };
 
 function CrmDashboard() {
@@ -1151,7 +1151,6 @@ export function PaymentShipmentCrmRouter({ module, subTab, onSubChange }) {
       tabs: [
         { id: 'dashboard', label: 'Dashboard', component: PaymentDashboard },
         { id: 'transactions', label: 'Transactions', component: PaymentTransactions },
-        { id: 'invoices', label: 'Invoices', component: InvoiceManager },
         { id: 'subscriptions', label: 'Subscriptions', component: SubscriptionManager },
         { id: 'refunds', label: 'Refunds', component: RefundManager },
         { id: 'methods', label: 'Methods', component: PaymentMethods },
@@ -1164,12 +1163,10 @@ export function PaymentShipmentCrmRouter({ module, subTab, onSubChange }) {
       icon: '📦',
       tabs: [
         { id: 'dashboard', label: 'Dashboard', component: ShipmentDashboard },
-        { id: 'list', label: 'All Shipments', component: ShipmentList },
         { id: 'tracking', label: 'Tracking', component: TrackingWidget },
         { id: 'rates', label: 'Rate Calculator', component: RateCalculator },
         { id: 'returns', label: 'Returns', component: ReturnManagement },
         { id: 'carriers', label: 'Carriers', component: CarrierSetup },
-        { id: 'automation', label: 'Automation', component: ShipmentAutomation },
       ]
     },
     crm: {
@@ -1178,12 +1175,7 @@ export function PaymentShipmentCrmRouter({ module, subTab, onSubChange }) {
       tabs: [
         { id: 'dashboard', label: 'Dashboard', component: CrmDashboard },
         { id: 'contacts', label: 'Contacts', component: CrmContacts },
-        { id: 'companies', label: 'Companies', component: CrmCompanies },
-        { id: 'deals', label: 'Deals', component: CrmDeals },
         { id: 'pipeline', label: 'Pipeline', component: CrmPipelineBoard },
-        { id: 'activities', label: 'Activities', component: CrmActivities },
-        { id: 'tasks', label: 'Tasks', component: CrmTasks },
-        { id: 'appointments', label: 'Appointments', component: Appointments },
         { id: 'tags', label: 'Tags', component: CrmTags },
         { id: 'segments', label: 'Segments', component: CrmSegments },
         { id: 'scoring', label: 'Lead Scoring', component: LeadScoring },
@@ -1220,12 +1212,11 @@ export function PaymentShipmentCrmRouter({ module, subTab, onSubChange }) {
 
 // Default export with all payment components
 export default {
-  PaymentDashboard, PaymentTransactions, InvoiceManager, SubscriptionManager,
+  PaymentDashboard, PaymentTransactions, SubscriptionManager,
   RefundManager, PaymentMethods, PaymentGatewaySetup, DisputeManager,
-  ShipmentDashboard, ShipmentList, ShipmentDetail, TrackingWidget,
-  RateCalculator, ReturnManagement, CarrierSetup, ShipmentAutomation,
-  CrmDashboard, CrmContacts, CrmCompanies, CrmDeals, CrmPipelineBoard,
-  CrmActivities, CrmTasks, CrmNotes, CrmTags, CrmSegments,
+  ShipmentDashboard, TrackingWidget,
+  RateCalculator, ReturnManagement, CarrierSetup, CrmDashboard, CrmContacts, CrmPipelineBoard,
+  CrmTags, CrmSegments,
   LeadScoring, EmailTemplates, EmailSequences, WorkflowAutomation,
-  CustomFields, SalesForecast, Appointments, PaymentShipmentCrmRouter
+  SalesForecast, PaymentShipmentCrmRouter
 };

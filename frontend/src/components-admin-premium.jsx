@@ -8,13 +8,9 @@ import {
   MotionWrapper, StaggerContainer, GradientText, GlowText, ShimmerText,
   TypewriterText, AnimatedCounter, ScrollReveal, GradientOrb, BlobBackground,
   DotPattern, BadgePremium, StatCard3D, SectionDivider, LoadingSpinner, LoadingDots, SkeletonCard, SkeletonText
-} from './design-system';
+} from './theme-engine.jsx';
 
-export {
-  AdminLayout, AdminDashboard, PremiumDataTable, FormBuilder, PageBuilder,
-  MediaManager, SettingsPage, NotificationCenter, CommandPalette,
-  EmptyState, ModalPremium, ProfileDropdown, BreadcrumbNav, ContextMenu, ThemeCustomizer
-};
+
 
 // ── Admin Layout ───────────────────────────────────────────
 

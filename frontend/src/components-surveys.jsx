@@ -2,7 +2,7 @@
  * Survey & Feedback Builder — Admin UI
  */
 import { useState, useEffect } from 'react';
-import { api } from '../../utils/api-client';
+import { api } from './utils/api-client';
 
 export function SurveyManagement({ adminId }) {
   const [surveys, setSurveys] = useState([]);

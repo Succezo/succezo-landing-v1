@@ -3,7 +3,7 @@
  * Integrates all premium components, applies themes, manages sections
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { ThemeProvider, useTheme, injectAnimations } from './design-system';
+import { ThemeProvider, useTheme, injectAnimations } from './theme-engine.jsx';
 import {
   PremiumHero, PremiumFeatures, PremiumStats, PremiumTestimonials,
   PremiumPricing, PremiumGallery, PremiumTeam, PremiumCTA,

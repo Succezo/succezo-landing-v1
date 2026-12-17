@@ -2,7 +2,7 @@
  * Premium Theme CSS Injection
  * Injects fonts, animations, utilities into document head
  */
-import { injectAnimations, ANIMATIONS_CSS, THEMES } from './design-system';
+import { injectAnimations, ANIMATIONS_CSS, THEMES } from './theme-engine.jsx';
 
 // ── Additional Premium CSS ─────────────────────────────────
 

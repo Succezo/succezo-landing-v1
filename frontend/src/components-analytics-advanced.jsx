@@ -1718,7 +1718,7 @@ function MarketingAnalytics() {
   );
 }
 
-function PipelinesView() {
+function LegacyPipelinesView() {
   const [selectedPipeline, setSelectedPipeline] = useState('sales');
   const pipelines = {
     sales: { name: 'Sales Pipeline', stages: ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won'], deals: 428, icon: '💰' },

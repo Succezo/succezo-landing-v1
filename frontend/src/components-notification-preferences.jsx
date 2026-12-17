@@ -2,7 +2,7 @@
  * Notification Preferences — Admin UI
  */
 import { useState, useEffect } from 'react';
-import { api } from '../../utils/api-client';
+import { api } from './utils/api-client';
 
 export function NotificationPreferences({ adminId }) {
   const [preferences, setPreferences] = useState([]);

@@ -302,7 +302,7 @@ BookMe-Landing is a large, ambitious monolithic platform. The codebase is **feat
 | Terms of service | **MISSING** — No legal pages. |
 | FEATURES.md | EXISTS |
 | INTEGRATIONS.md | EXISTS |
-| AUDIT-REPORT.md | EXISTS |
+| AUDIT-REPORT.md | Removed historical snapshot |
 | SECURITY_AUDIT.md | EXISTS |
 | README.md | EXISTS |
 

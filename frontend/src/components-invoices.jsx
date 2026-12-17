@@ -2,7 +2,7 @@
  * Invoice & Receipt System — Admin UI
  */
 import { useState, useEffect } from 'react';
-import { api } from '../../utils/api-client';
+import { api } from './utils/api-client';
 
 export function InvoiceManagement({ adminId }) {
   const [invoices, setInvoices] = useState([]);

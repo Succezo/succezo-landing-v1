@@ -2,7 +2,7 @@
  * A/B Testing Engine — Landing page variant testing, conversion tracking
  */
 import { useState, useEffect } from 'react';
-import { api } from '../../utils/api-client';
+import { api } from './utils/api-client';
 
 export function ABTestingPanel({ adminId }) {
   const [tests, setTests] = useState([]);

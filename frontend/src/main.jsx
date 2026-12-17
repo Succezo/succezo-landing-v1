@@ -1,8 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { ThemeProvider } from './design-system.js';
-import { ANIMATIONS_CSS } from './design-system.js';
+import { ThemeProvider } from './theme-engine.jsx';
+import { ANIMATIONS_CSS } from './theme-engine.jsx';
 import App from './App.jsx';
 import './index.css';
 

@@ -8,7 +8,7 @@ import {
   MotionWrapper, StaggerContainer, GradientText, GlowText, ShimmerText,
   TypewriterText, AnimatedCounter, ScrollReveal, GradientOrb, BlobBackground,
   DotPattern, GridPattern, BadgePremium, SectionDivider, BackToTop3D
-} from './design-system';
+} from './theme-engine.jsx';
 
 export {
   PremiumHero, PremiumFeatures, PremiumStats, PremiumTestimonials,
@@ -514,7 +514,7 @@ function PremiumFAQ({ data }) {
     { q: 'How does the free trial work?', a: 'You get full access to all features for 14 days. No credit card required.' },
     { q: 'Can I cancel anytime?', a: 'Yes, you can cancel your subscription at any time with no questions asked.' },
     { q: 'Do you offer discounts for nonprofits?', a: 'Yes, we offer 50% off for verified nonprofit organizations.' },
-    { q: 'Is my data secure?', a: 'We use AES-256 encryption and are SOC2 Type II certified.' },
+    { q: 'Is my data secure?', a: 'Please contact us for information about data protection and compliance.' },
     { q: 'Can I migrate from another platform?', a: 'Yes, we offer free migration assistance from major competitors.' },
   ];
 

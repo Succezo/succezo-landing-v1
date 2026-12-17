@@ -778,7 +778,7 @@ export function PopupBuilder({ pageId }) {
     setEditingId(p.id);
     setForm({
       ...p,
-      trigger_value: p.trigger_value || p.trigger_value ?? 30,
+      trigger_value: p.trigger_value ?? 30,
       discount_value: p.discount_value || '',
       coupon_code: p.coupon_code || ''
     });
