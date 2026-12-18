@@ -3,7 +3,10 @@
 //  Rate limits based on authenticated user ID, not just IP
 // ============================================================
 
-const db = require('better-sqlite3')(require('path').join(require('os').tmpdir(), 'bookme-rate-limits.db'));
+const path = require('path');
+const dataDir = process.env.BOOKME_DATA_DIR || path.join(__dirname, '..', 'data');
+require('fs').mkdirSync(dataDir, { recursive: true });
+const db = require('better-sqlite3')(path.join(dataDir, 'rate-limits.db'));
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS user_rate_limits (
@@ -24,7 +27,7 @@ db.exec(`
 function userRateLimiter(options = {}) {
   const windowMs = options.windowMs || 60 * 1000;
   const max = options.max || 100;
-  const keyGenerator = options.keyGenerator || ((req) => `user:${req.user?.id || 'anonymous'}`);
+  const keyGenerator = options.keyGenerator || ((req) => `user:${req.user?.id || req.ip || 'unknown'}`);
 
   return (req, res, next) => {
     const key = keyGenerator(req);
@@ -57,7 +60,7 @@ function userRateLimiter(options = {}) {
       db.prepare('UPDATE user_rate_limits SET count = ? WHERE key = ?').run(newCount, key);
       res.setHeader('X-RateLimit-Limit', max);
       res.setHeader('X-RateLimit-Remaining', max - newCount);
-      res.setHeader('X-RateLimit-Reset', resetAt.toISOString());
+      res.setHeader('X-RateLimit-Reset', row.reset_at);
     } else {
       // New window or expired
       db.prepare(
@@ -79,7 +82,7 @@ function userRateLimiter(options = {}) {
 const strictUserLimiter = userRateLimiter({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 5,
-  keyGenerator: (req) => `user:${req.user?.id || 'strict:anonymous'}`,
+  keyGenerator: (req) => `strict:${req.user?.id || req.ip || req.connection?.remoteAddress || 'unknown'}`,
 });
 
 module.exports = {

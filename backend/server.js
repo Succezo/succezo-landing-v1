@@ -43,15 +43,16 @@ app.use(cors({
     if (!origin) return cb(null, true);
     if (process.env.NODE_ENV !== 'production') return cb(null, true);
     const allowed = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
-    if (allowed.length === 0 || allowed.includes(origin)) return cb(null, true);
-    cb(new Error('CORS not allowed'));
+    if (allowed.includes(origin) || origin === process.env.FRONTEND_URL) return cb(null, true);
+    cb(null, false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
   maxAge: 86400,
 }));
-app.use(express.json({ limit: '50mb' }));
+const paymentWebhook = require('./payment-webhook');
+app.use(express.json({ limit: '1mb', verify: paymentWebhook.capture }));
 app.use((req, res, next) => {
   if (req.path === '/uploads/' || req.path.startsWith('/uploads/')) {
     const path = req.path.toLowerCase();
@@ -84,7 +85,8 @@ const { userRateLimiter, strictUserLimiter } = require('./middlewares/userRateLi
 
 // CSRF for mutating requests
 const { csrf } = require('./middlewares/csrf');
-app.use(csrf);
+app.use((req, res, next) => req.method === 'POST' && req.path === paymentWebhook.path
+  ? next() : csrf(req, res, next));
 
 // ── Storage (multer) ─────────────────────────────────────────
 const storage = multer.diskStorage({
@@ -95,6 +97,17 @@ const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
 
 // ── Database ─────────────────────────────────────────────────
 const db = new Database(path.join(DATA_DIR, 'bookme.db'));
+app.get('/api/health', (req, res) => {
+  let database = 'unavailable';
+  try {
+    if (db.prepare('SELECT 1 AS ready').get().ready === 1) database = 'connected';
+  } catch { /* Report unavailable without disclosing driver internals. */ }
+  res.set('Cache-Control', 'no-store').json({
+    status: database !== 'connected' || PATCH_FAILURES.size ? 'degraded' : 'ok', failedModules: PATCH_FAILURES.size,
+    database, uptime: Math.floor(process.uptime()), timestamp: new Date().toISOString()
+  });
+});
+
 
 // Enable WAL mode for concurrent reads
 db.pragma('journal_mode = WAL');
@@ -560,7 +573,7 @@ crmUltimate.init(app, db, auth, (adminId, action, entity, details) => {}, uuidv4
 
 // Load CRM 360 Engine (Unified CRM with dedup, 360 view, scoring, CLV, churn)
 const crm360 = require('./patches/crm-360-engine.js');
-db.exec(crm360.schema);
+db.exec(crm360.schema());
 crm360.seed(db);
 crm360.init(app, db, auth, (adminId, action, entity, details) => {}, uuidv4);
 
@@ -663,7 +676,7 @@ campaignsModule.init(app, db, auth, audit, uuidv4);
 
 // Load Stripe Customer Portal
 const stripePortal = require('./patches/stripe-portal.js');
-stripePortal.init(app, db, auth, audit, uuidv4);
+stripePortal(app, db, auth, audit, uuidv4);
 
 // Load push notifications service
 const pushService = require('./services/push-notifications.js');
@@ -672,7 +685,7 @@ app.locals.pushService = pushService;
 
 // Load backup management
 const backupManagement = require('./patches/backup-management.js');
-backupManagement.init(app, db, auth, audit);
+backupManagement(app, db, auth, audit);
 
 // Load integrations API
 const integrationsAPI = require('./patches/integrations-api.js');
@@ -684,6 +697,7 @@ integrationsAPI.init(app, db, auth, audit, uuidv4);
 //  Patches not yet explicitly loaded above are auto-discovered
 //  and registered with safe defaults (schema + init + seed).
 // ============================================================
+const PATCH_FAILURES = new Map();
 const LOADED_PATCHES = new Set([
   'crm-suite.js', 'crm-enhancements.js', 'crm-ultimate.js', 'crm-360-engine.js',
   'integrations-hub.js', 'ai-features.js', 'notification-engine.js', 'workflows.js',
@@ -713,7 +727,10 @@ const PATCH_LOAD_ORDER = [
   'voip-funnel-blog.js',
 ];
 
+const attemptedPatches = new Set();
 function safeLoadPatch(filename) {
+  if (attemptedPatches.has(filename)) return;
+  attemptedPatches.add(filename);
   if (LOADED_PATCHES.has(filename)) return;
   const fullPath = path.join(__dirname, 'patches', filename);
   if (!fs.existsSync(fullPath)) {
@@ -721,28 +738,21 @@ function safeLoadPatch(filename) {
   }
   try {
     const mod = require(fullPath);
-    if (mod.schema && typeof mod.schema === 'string') {
-      try { db.exec(mod.schema); } catch (e) { /* already exists or non-critical */ }
+    if (mod.schema) {
+      const schema = typeof mod.schema === 'function' ? mod.schema(app, db, uuidv4) : mod.schema;
+      if (typeof schema === 'string') db.exec(schema);
     }
-    if (mod.seed && typeof mod.seed === 'function') {
-      try { mod.seed(db); } catch (e) { /* non-critical */ }
+    if (typeof mod.seed === 'function') {
+      const seeded = ['crm-customization.js', 'sales-marketing.js'].includes(filename) ? mod.seed(app, db, uuidv4) : mod.seed(db);
+      if (seeded && typeof seeded.catch === 'function') seeded.catch(e => { PATCH_FAILURES.set(filename, e.message); console.error('[patch] Seed failed for ' + filename + ': ' + e.message); });
     }
-    if (mod.init && typeof mod.init === 'function') {
-      try { mod.init(app, db, auth, audit, uuidv4); } catch (e) {
-        // Some patches use 5-arg signature, try with fewer args
-        try { mod.init(app, db, auth, audit); } catch (e2) {
-          try { mod.init(app, db, auth); } catch (e3) {
-            /* skip if signature mismatch */
-          }
-        }
-      }
-    } else if (typeof mod === 'function') {
-      try { mod(app, db, auth, audit, uuidv4); } catch (e) {
-        try { mod(app, db, auth); } catch (e2) { /* skip */ }
-      }
-    }
+    if (typeof mod.init === 'function') {
+      if (['crm-customization.js', 'api-integrations.js', 'sales-marketing.js'].includes(filename)) mod.init(app, db, uuidv4, auth, audit, sendEmail, sendWhatsApp, broadcast);
+      else mod.init(app, db, auth, audit, uuidv4);
+    } else if (typeof mod === 'function') mod(app, db, auth, audit, uuidv4);
     LOADED_PATCHES.add(filename);
   } catch (e) {
+    PATCH_FAILURES.set(filename, e.message);
     console.warn(`[patch] Failed to load ${filename}: ${e.message}`);
   }
 }
@@ -761,17 +771,14 @@ console.log(`[patches] Loaded ${LOADED_PATCHES.size} patches total`);
 function seedDefaults() {
   const existing = db.prepare('SELECT count(*) as c FROM admins').get().c;
   if (existing === 0) {
-    const defaultPw = require('crypto').randomBytes(16).toString('hex').slice(0, 12);
-    const pw = bcrypt.hashSync(defaultPw, 10);
+    const email = (process.env.BOOTSTRAP_ADMIN_EMAIL || 'admin@bookme.local').trim().toLowerCase();
+    const password = process.env.BOOTSTRAP_ADMIN_PASSWORD;
+    if (!password || password.length < 16 || Buffer.byteLength(password) > 72 || !/^[^@\s]+@[^@\s]+$/.test(email)) {
+      throw new Error('First installation requires BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD (16 characters minimum, 72 bytes maximum)');
+    }
     db.prepare('INSERT INTO admins (id, email, password, name) VALUES (?,?,?,?)')
-      .run(uuidv4(), 'admin@bookme.local', pw, 'Admin');
-    console.log('\n' + '═'.repeat(60));
-    console.log('  🔐 FIRST RUN — Save this password securely:');
-    console.log('  URL:    http://localhost:3001/login');
-    console.log('  Email:  admin@bookme.local');
-    console.log('  Pass:   ' + defaultPw);
-    console.log('  ⚠️    Change it immediately after login!');
-    console.log('═'.repeat(60) + '\n');
+      .run(uuidv4(), email, bcrypt.hashSync(password, 12), 'Admin');
+    console.log('Administrator created. Remove bootstrap credentials from the environment.');
   }
 
   // Ensure critical tables for new features exist
@@ -1003,6 +1010,13 @@ function seedTemplates() {
 // ── Auth middleware ──────────────────────────────────────────
 // ── Auth middleware ──────────────────────────────────────────
 function auth(req, res, next) {
+  if (Array.isArray(req)) {
+    const roles = req;
+    return (request, response, proceed) => auth(request, response, () => {
+      if (!roles.includes(request.admin.role)) return response.status(403).json({ error: 'Insufficient permissions' });
+      proceed();
+    });
+  }
   const securityLib = require('./middlewares/security');
   const clientIp = securityLib.getClientIp(req);
 
@@ -1025,6 +1039,7 @@ function auth(req, res, next) {
     const decoded = jwt.verify(token, JWT_SECRET);
     if (!decoded || !decoded.id) throw new Error('Invalid token payload');
     req.admin = decoded;
+    req.user = { ...decoded, admin_id: decoded.id };
     req.db = db;
     const suspicious = securityLib.detectSuspiciousActivity(req, db);
     if (suspicious.suspicious) {
@@ -1163,23 +1178,15 @@ app.get('/api/setup/status', (req, res) => {
 });
 
 // POST setup – create first admin
-app.post('/api/setup', (req, res) => {
-  const { email, password, name, siteName } = req.body;
-  if (!email || !password) return res.status(400).json({ error: 'email and password required' });
-  const pw = bcrypt.hashSync(password, 10);
-  db.prepare('INSERT INTO admins (id,email,password,name) VALUES (?,?,?,?)')
-    .run(uuidv4(), email, pw, name || 'Admin');
-  if (siteName) {
-    db.prepare('INSERT OR REPLACE INTO settings (key,value) VALUES (?,?)').run('site_name', siteName);
-  }
-  res.json({ message: 'Setup complete' });
-});
-
-// ── 2. Auth ──────────────────────────────────────────────────
+// Initial provisioning is restricted to the server environment.
+app.post('/api/setup', (req, res) => res.status(403).json({ error: 'Public setup disabled' }));
 
 app.post('/api/auth/login', strictUserLimiter, (req, res) => {
-  const { email, password } = req.body;
-  const admin = db.prepare('SELECT * FROM admins WHERE email=?').get(email);
+  const { email, password } = req.body || {};
+  if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+    return res.status(400).json({ error: 'Email and password are required' });
+  }
+  const admin = db.prepare('SELECT * FROM admins WHERE email=? COLLATE NOCASE').get(email.trim());
   if (!admin || !bcrypt.compareSync(password, admin.password)) {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
@@ -1188,13 +1195,24 @@ app.post('/api/auth/login', strictUserLimiter, (req, res) => {
 });
 
 app.post('/api/auth/register', auth, (req, res) => {
-  const { email, password, name, role } = req.body;
-  if (!email || !password) return res.status(400).json({ error: 'Required fields missing' });
-  const pw = bcrypt.hashSync(password, 10);
+  const actor = db.prepare('SELECT role FROM admins WHERE id=?').get(req.admin.id);
+  if (actor?.role !== 'admin') return res.status(403).json({ error: 'Administrator required' });
+  const { email: input, password, name: display, role = 'admin' } = req.body || {};
+  const email = typeof input === 'string' ? input.trim().toLowerCase() : '';
+  const name = typeof display === 'string' ? display.trim().slice(0, 100) : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+      typeof password !== 'string' || password.length < 12 || Buffer.byteLength(password) > 72 ||
+      !['admin', 'editor', 'viewer'].includes(role)) {
+    return res.status(400).json({ error: 'Invalid email, password or role' });
+  }
+  if (db.prepare('SELECT 1 FROM admins WHERE email=? COLLATE NOCASE').get(email)) {
+    return res.status(409).json({ error: 'Email already registered' });
+  }
   const id = uuidv4();
-  db.prepare('INSERT INTO admins (id,email,password,name,role) VALUES (?,?,?,?,?)').run(id, email, pw, name, role || 'admin');
+  db.prepare('INSERT INTO admins (id,email,password,name,role) VALUES (?,?,?,?,?)')
+    .run(id, email, bcrypt.hashSync(password, 12), name, role);
   logAudit(req.admin.id, 'user_create', `Created user ${email}`);
-  res.json({ id, email, name, role });
+  res.status(201).json({ id, email, name, role });
 });
 
 app.get('/api/auth/me', auth, (req, res) => {
@@ -2197,16 +2215,7 @@ app.delete('/api/form-fields/:id', auth, (req, res) => {
 
 // ── 20. Health Check ─────────────────────────────────────────
 
-app.get('/api/health', (req, res) => {
-  let database = 'unavailable';
-  try {
-    if (db.prepare('SELECT 1 AS ready').get().ready === 1) database = 'connected';
-  } catch { /* Report unavailable without disclosing driver internals. */ }
-  res.set('Cache-Control', 'no-store').json({
-    status: database !== 'connected' ? 'degraded' : 'ok',
-    database, uptime: Math.floor(process.uptime()), timestamp: new Date().toISOString()
-  });
-});
+
 
 // ── 21. Public Page Renderer ─────────────────────────────────
 
@@ -4306,20 +4315,5 @@ app.post('/api/crm/notifications/broadcast', auth, (req, res) => {
 //  v2.0 ENHANCEMENT PATCHES
 //  Modular feature add-ons: bookings, payments, WhatsApp, analytics
 // ============================================================
-
-const patchesDir = path.join(__dirname, 'patches');
-if (fs.existsSync(patchesDir)) {
-  ['payment-integration.js', 'booking-enhancements.js', 'whatsapp-enhancements.js', 'analytics-dashboard.js', 'communication-hub.js', 'omnichannel-hub.js', 'omnichannel-communication.js', 'calendar-scheduling.js', 'landing-page-engine.js', 'meeting-integrations.js', 'ecommerce-suite.js', 'marketing-automation.js', 'customer-pipeline.js', 'mobile-api.js', 'public-api.js', 'advanced-search.js', 'webhook-retry-engine.js', 'voip-funnel-blog.js', 'security-layer.js', 'reporting-export.js', 'api-integrations.js', 'security-enhancements.js', 'industry-templates.js', 'inventory-warehouse.js', 'pos-system.js', 'crm-customization.js', 'sales-marketing.js', 'pharma-domain.js', 'pharma-booking.js', 'security-hardening.js', 'industry-booking.js', 'social-media-integration.js', 'social-media-advanced.js', 'ecommerce-full-suite.js', 'seo-suite.js', 'analytics-advanced.js', 'advanced-scheduler.js', 'ai-automation.js', 'compliance-suite.js', 'crm-system.js', 'deployment-infrastructure.js', 'i18n-pwa.js', 'performance-security-suite.js', 'shipment-logistics.js', 'video-conferencing.js', 'google-business-integration.js', 'microsoft-365-integration.js', 'cloud-storage.js', 'workflow-engine.js'].forEach(patch => {
-    try {
-      const filePath = path.join(patchesDir, patch);
-      if (fs.existsSync(filePath)) {
-        console.log(`  📦 Loading patch: ${patch}`);
-        require(filePath);
-      }
-    } catch (err) {
-      console.error(`  ⚠️  Failed to load patch ${patch}:`, err.message);
-    }
-  });
-}
 
 module.exports = { app, server };

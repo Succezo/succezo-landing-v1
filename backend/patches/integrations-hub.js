@@ -238,7 +238,8 @@ CREATE TABLE IF NOT EXISTS contact_sync (
       } else {
         rows = db.prepare('SELECT i.*, p.name as provider_name, p.features FROM integrations i JOIN integration_providers p ON i.provider = p.provider AND i.category = p.category WHERE i.admin_id = ?').all(adminId);
       }
-      res.json(rows.map(r => ({ ...r, features: JSON.parse(r.features || '[]'), config_json: JSON.parse(r.config_json || '{}') })));
+      res.json(rows.map(({ id, name, provider, provider_name, category, status, features }) =>
+        ({ id, name, provider, provider_name, category, status, features: JSON.parse(features || '[]') })));
     });
 
     app.post('/api/integrations', requireAuth, (req, res) => {
@@ -246,14 +247,14 @@ CREATE TABLE IF NOT EXISTS contact_sync (
       const id = uuidv4();
       db.prepare('INSERT INTO integrations (id, admin_id, category, provider, name, config_json, webhook_url) VALUES (?,?,?,?,?,?,?)').run(id, adminId, req.body.category, req.body.provider, req.body.name || null, JSON.stringify(req.body.config_json || {}), req.body.webhook_url || null);
       audit(adminId, 'integration_connect', req.body.category, { provider: req.body.provider });
-      res.json({ id, ...req.body });
+      res.json({ id, success: true });
     });
 
     app.put('/api/integrations/:id', requireAuth, (req, res) => {
       const adminId = req.user.admin_id;
       const int = db.prepare('SELECT * FROM integrations WHERE id = ? AND admin_id = ?').get(req.params.id, adminId);
       if (!int) return res.status(404).json({ error: 'Not found' });
-      db.prepare('UPDATE integrations SET config_json = ?, webhook_url = ?, status = ?, updated_at = datetime("now") WHERE id = ?').run(JSON.stringify(req.body.config_json || int.config_json), req.body.webhook_url || int.webhook_url, req.body.status || int.status, req.params.id);
+      db.prepare('UPDATE integrations SET config_json = ?, webhook_url = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(JSON.stringify({ ...JSON.parse(int.config_json || '{}'), ...(req.body.config_json || {}) }), req.body.webhook_url || int.webhook_url, req.body.status || int.status, req.params.id);
       audit(adminId, 'integration_update', int.category, { provider: int.provider });
       res.json({ success: true });
     });
@@ -415,10 +416,7 @@ CREATE TABLE IF NOT EXISTS contact_sync (
       });
     }
 
-    // Never acknowledge an unverified event as a processed transaction.
-    app.post('/api/integrations/payment/webhook', (req, res) => {
-      res.status(503).json({ error: 'Payment webhook verification is not configured' });
-    });
+    require('../payment-webhook').register(app, db);
 
     // Shipping rate calculation
     app.post('/api/integrations/shipping/rates', requireAuth, async (req, res) => {

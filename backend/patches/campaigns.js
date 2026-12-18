@@ -38,7 +38,7 @@ module.exports.seed = function(db) {
   } catch(e) { /* ignore */ }
 };
 
-module.exports = function initCampaigns(app, db, auth, audit) {
+module.exports.init = function initCampaigns(app, db, auth, audit) {
   const nodemailer = require('nodemailer');
 
   app.get('/api/campaigns', auth, (req, res) => {

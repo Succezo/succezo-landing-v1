@@ -4,7 +4,7 @@
  */
 const notificationEngine = {
   schema: `
-CREATE TABLE IF NOT EXISTS notifications (
+CREATE TABLE IF NOT EXISTS notification_deliveries (
   id              TEXT PRIMARY KEY,
   admin_id        TEXT NOT NULL,
   recipient_id    TEXT,
@@ -24,8 +24,8 @@ CREATE TABLE IF NOT EXISTS notifications (
   retry_count     INTEGER DEFAULT 0,
   created_at      TEXT DEFAULT (datetime('now'))
 );
-CREATE INDEX IF NOT EXISTS idx_notif_admin ON notifications(admin_id, status);
-CREATE INDEX IF NOT EXISTS idx_notif_recipient ON notifications(recipient_id, status);
+CREATE INDEX IF NOT EXISTS idx_notif_admin ON notification_deliveries(admin_id, status);
+CREATE INDEX IF NOT EXISTS idx_notif_recipient ON notification_deliveries(recipient_id, status);
 
 CREATE TABLE IF NOT EXISTS notification_templates (
   id              TEXT PRIMARY KEY,
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS notification_categories (
       const id = uuidv4();
       const processedBody = interpolateTemplate(body, data || {});
 
-      db.prepare('INSERT INTO notifications (id, admin_id, recipient_id, recipient_email, recipient_phone, channel, type, subject, body, data_json, scheduled_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, req.user.admin_id, recipient_id || null, recipient_email || null, recipient_phone || null, channel, type, subject || null, processedBody, JSON.stringify(data || {}), scheduled_at || null);
+      db.prepare('INSERT INTO notification_deliveries (id, admin_id, recipient_id, recipient_email, recipient_phone, channel, type, subject, body, data_json, scheduled_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, req.user.admin_id, recipient_id || null, recipient_email || null, recipient_phone || null, channel, type, subject || null, processedBody, JSON.stringify(data || {}), scheduled_at || null);
 
       // Send immediately if not scheduled
       if (!scheduled_at) {
@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS notification_categories (
 
       for (const recipient of recipients) {
         const id = uuidv4();
-        db.prepare('INSERT INTO notifications (id, admin_id, recipient_id, recipient_email, recipient_phone, channel, type, subject, body, data_json) VALUES (?,?,?,?,?,?,?,?,?,?)').run(id, req.user.admin_id, recipient.id || null, recipient.email || null, recipient.phone || null, channel, type, subject || null, processedBody, JSON.stringify(data || {}));
+        db.prepare('INSERT INTO notification_deliveries (id, admin_id, recipient_id, recipient_email, recipient_phone, channel, type, subject, body, data_json) VALUES (?,?,?,?,?,?,?,?,?,?)').run(id, req.user.admin_id, recipient.id || null, recipient.email || null, recipient.phone || null, channel, type, subject || null, processedBody, JSON.stringify(data || {}));
         ids.push(id);
       }
 
@@ -151,7 +151,7 @@ CREATE TABLE IF NOT EXISTS notification_categories (
     // List notifications
     app.get('/api/notifications', requireAuth, (req, res) => {
       const { status, channel, limit = 50 } = req.query;
-      let query = 'SELECT * FROM notifications WHERE admin_id = ?';
+      let query = 'SELECT * FROM notification_deliveries WHERE admin_id = ?';
       const params = [req.user.admin_id];
       if (status) { query += ' AND status = ?'; params.push(status); }
       if (channel) { query += ' AND channel = ?'; params.push(channel); }
@@ -163,13 +163,13 @@ CREATE TABLE IF NOT EXISTS notification_categories (
 
     // Mark as read
     app.put('/api/notifications/:id/read', requireAuth, (req, res) => {
-      db.prepare('UPDATE notifications SET read_at = datetime("now"), status = "read" WHERE id = ? AND admin_id = ?').run(req.params.id, req.user.admin_id);
+      db.prepare('UPDATE notification_deliveries SET read_at = datetime("now"), status = "read" WHERE id = ? AND admin_id = ?').run(req.params.id, req.user.admin_id);
       res.json({ success: true });
     });
 
     // Mark all as read
     app.put('/api/notifications/read-all', requireAuth, (req, res) => {
-      db.prepare('UPDATE notifications SET read_at = datetime("now"), status = "read" WHERE admin_id = ? AND status != "read"').run(req.user.admin_id);
+      db.prepare('UPDATE notification_deliveries SET read_at = datetime("now"), status = "read" WHERE admin_id = ? AND status != "read"').run(req.user.admin_id);
       res.json({ success: true });
     });
 
@@ -194,7 +194,7 @@ CREATE TABLE IF NOT EXISTS notification_categories (
 
     // Unread count
     app.get('/api/notifications/unread-count', requireAuth, (req, res) => {
-      const count = db.prepare('SELECT count(*) as c FROM notifications WHERE admin_id = ? AND status != "read"').get(req.user.admin_id).c;
+      const count = db.prepare('SELECT count(*) as c FROM notification_deliveries WHERE admin_id = ? AND status != "read"').get(req.user.admin_id).c;
       res.json({ count });
     });
 
@@ -216,7 +216,7 @@ function interpolateTemplate(template, data) {
 
 async function sendNotification(notification, db, adminId) {
   try {
-    db.prepare('UPDATE notifications SET status = "sending", sent_at = datetime("now") WHERE id = ?').run(notification.id);
+    db.prepare('UPDATE notification_deliveries SET status = "sending", sent_at = datetime("now") WHERE id = ?').run(notification.id);
 
     const { channel, recipient_email, recipient_phone, body, subject } = notification;
     const integrationHub = require('./integrations-hub.js');
@@ -226,9 +226,9 @@ async function sendNotification(notification, db, adminId) {
         const emailInt = db.prepare('SELECT * FROM integrations WHERE admin_id = ? AND category = "email" AND status = "active" LIMIT 1').get(adminId);
         if (emailInt) {
           await integrationHub.dispatchIntegration(emailInt, 'send_email', { to: recipient_email, subject, html: body, text: body.replace(/<[^>]+>/g, '') }, db);
-          db.prepare('UPDATE notifications SET status = "delivered", delivered_at = datetime("now") WHERE id = ?').run(notification.id);
+          db.prepare('UPDATE notification_deliveries SET status = "delivered", delivered_at = datetime("now") WHERE id = ?').run(notification.id);
         } else {
-          db.prepare('UPDATE notifications SET status = "failed", error_message = "No email integration" WHERE id = ?').run(notification.id);
+          db.prepare('UPDATE notification_deliveries SET status = "failed", error_message = "No email integration" WHERE id = ?').run(notification.id);
         }
         break;
       }
@@ -236,22 +236,22 @@ async function sendNotification(notification, db, adminId) {
         const smsInt = db.prepare('SELECT * FROM integrations WHERE admin_id = ? AND category = "sms" AND status = "active" LIMIT 1').get(adminId);
         if (smsInt) {
           await integrationHub.dispatchIntegration(smsInt, 'send_sms', { to: recipient_phone, body }, db);
-          db.prepare('UPDATE notifications SET status = "delivered", delivered_at = datetime("now") WHERE id = ?').run(notification.id);
+          db.prepare('UPDATE notification_deliveries SET status = "delivered", delivered_at = datetime("now") WHERE id = ?').run(notification.id);
         } else {
-          db.prepare('UPDATE notifications SET status = "failed", error_message = "No SMS integration" WHERE id = ?').run(notification.id);
+          db.prepare('UPDATE notification_deliveries SET status = "failed", error_message = "No SMS integration" WHERE id = ?').run(notification.id);
         }
         break;
       }
       case 'whatsapp': {
         // Use WhatsApp integration or built-in
-        db.prepare('UPDATE notifications SET status = "queued" WHERE id = ?').run(notification.id);
+        db.prepare('UPDATE notification_deliveries SET status = "queued" WHERE id = ?').run(notification.id);
         break;
       }
       case 'telegram': {
         const tgInt = db.prepare('SELECT * FROM integrations WHERE admin_id = ? AND category = "messaging" AND provider = "telegram" AND status = "active" LIMIT 1').get(adminId);
         if (tgInt) {
           await integrationHub.dispatchIntegration(tgInt, 'send_message', { text: body }, db);
-          db.prepare('UPDATE notifications SET status = "delivered", delivered_at = datetime("now") WHERE id = ?').run(notification.id);
+          db.prepare('UPDATE notification_deliveries SET status = "delivered", delivered_at = datetime("now") WHERE id = ?').run(notification.id);
         }
         break;
       }
@@ -259,21 +259,21 @@ async function sendNotification(notification, db, adminId) {
         const slackInt = db.prepare('SELECT * FROM integrations WHERE admin_id = ? AND category = "messaging" AND provider = "slack" AND status = "active" LIMIT 1').get(adminId);
         if (slackInt) {
           await integrationHub.dispatchIntegration(slackInt, 'send_message', { text: `**${subject || 'Notification'}**\n${body}` }, db);
-          db.prepare('UPDATE notifications SET status = "delivered", delivered_at = datetime("now") WHERE id = ?').run(notification.id);
+          db.prepare('UPDATE notification_deliveries SET status = "delivered", delivered_at = datetime("now") WHERE id = ?').run(notification.id);
         }
         break;
       }
       case 'in_app':
-        db.prepare('UPDATE notifications SET status = "delivered" WHERE id = ?').run(notification.id);
+        db.prepare('UPDATE notification_deliveries SET status = "delivered" WHERE id = ?').run(notification.id);
         break;
       case 'push':
-        db.prepare('UPDATE notifications SET status = "queued" WHERE id = ?').run(notification.id);
+        db.prepare('UPDATE notification_deliveries SET status = "queued" WHERE id = ?').run(notification.id);
         break;
       default:
-        db.prepare('UPDATE notifications SET status = "failed", error_message = "Unknown channel" WHERE id = ?').run(notification.id);
+        db.prepare('UPDATE notification_deliveries SET status = "failed", error_message = "Unknown channel" WHERE id = ?').run(notification.id);
     }
   } catch (err) {
-    db.prepare('UPDATE notifications SET status = "failed", error_message = ? WHERE id = ?').run(err.message, notification.id);
+    db.prepare('UPDATE notification_deliveries SET status = "failed", error_message = ? WHERE id = ?').run(err.message, notification.id);
   }
 }
 
@@ -287,7 +287,7 @@ async function processNotificationTrigger(adminId, event, data, db) {
       const id = uuidv4();
       const body = interpolateTemplate(template.body_template, data);
       const subject = interpolateTemplate(template.subject || '', data);
-      db.prepare('INSERT INTO notifications (id, admin_id, recipient_id, recipient_email, recipient_phone, channel, type, subject, body, data_json) VALUES (?,?,?,?,?,?,?,?,?,?)').run(id, adminId, data.recipient_id || null, data.recipient_email || null, data.recipient_phone || null, channel, event, subject, body, JSON.stringify(data));
+      db.prepare('INSERT INTO notification_deliveries (id, admin_id, recipient_id, recipient_email, recipient_phone, channel, type, subject, body, data_json) VALUES (?,?,?,?,?,?,?,?,?,?)').run(id, adminId, data.recipient_id || null, data.recipient_email || null, data.recipient_phone || null, channel, event, subject, body, JSON.stringify(data));
     }
   }
 }

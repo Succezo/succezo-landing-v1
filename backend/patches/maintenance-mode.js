@@ -20,7 +20,7 @@ module.exports.seed = function(db) {
   } catch(e) { /* ignore */ }
 };
 
-module.exports = function initMaintenanceMode(app, db, auth, audit, uuidv4) {
+module.exports.init = function initMaintenanceMode(app, db, auth, audit, uuidv4) {
 
   // ── Maintenance mode middleware ────────────────────────────
   app.use((req, res, next) => {

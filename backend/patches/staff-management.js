@@ -3,7 +3,7 @@
  */
 const staffManagement = {
   schema: `
-CREATE TABLE IF NOT EXISTS staff_members (
+CREATE TABLE IF NOT EXISTS managed_staff_members (
   id              TEXT PRIMARY KEY,
   admin_id        TEXT NOT NULL,
   name            TEXT NOT NULL,
@@ -15,8 +15,6 @@ CREATE TABLE IF NOT EXISTS staff_members (
   bio             TEXT,
   skills_json      TEXT DEFAULT '[]',
   services_json   TEXT DEFAULT '[]',           -- assigned service IDs
-  bio              TEXT,
-  bio              TEXT,
   max_bookings_per_day INTEGER DEFAULT 10,
   is_active       INTEGER DEFAULT 1,
   commission_pct  REAL DEFAULT 0,             -- commission percentage
@@ -97,14 +95,14 @@ CREATE TABLE IF NOT EXISTS resource_bookings (
   status          TEXT DEFAULT 'confirmed',
   created_at      TEXT DEFAULT (datetime('now'))
 );
-CREATE INDEX IF NOT EXISTS idx_staff_admin ON staff_members(admin_id);
+CREATE INDEX IF NOT EXISTS idx_staff_admin ON managed_staff_members(admin_id);
 CREATE INDEX IF NOT EXISTS idx_staff_avail_staff ON staff_availability(staff_id);
 CREATE INDEX IF NOT EXISTS idx_resources_admin ON resources(admin_id);
 CREATE INDEX IF NOT EXISTS idx_resource_bookings_resource ON resource_bookings(resource_id);
 `,
 
   seed(db) {
-    db.exec(`INSERT OR IGNORE INTO staff_members (id, admin_id, name, email, role, skills_json, services_json) VALUES ('staff_demo', 'global', 'John Doe', 'john@bookme.dev', 'agent', '["consultation"], '["svc_demo"]')`);
+    db.exec(`INSERT OR IGNORE INTO managed_staff_members (id, admin_id, name, email, role, skills_json, services_json) VALUES ('staff_demo', 'global', 'John Doe', 'john@bookme.dev', 'agent', '["consultation"]', '["svc_demo"]')`);
   },
 
   init(app, db, auth, audit, uuidv4) {
@@ -112,12 +110,12 @@ CREATE INDEX IF NOT EXISTS idx_resource_bookings_resource ON resource_bookings(r
 
     // ── Staff CRUD ─────────────────────────────────────────
     app.get('/api/staff', requireAuth, (req, res) => {
-      const rows = db.prepare('SELECT * FROM staff_members WHERE admin_id = ? ORDER BY name').all(req.user.admin_id);
+      const rows = db.prepare('SELECT * FROM managed_staff_members WHERE admin_id = ? ORDER BY name').all(req.user.admin_id);
       res.json(rows.map(r => ({ ...r, skills_json: JSON.parse(r.skills_json || '[]'), services_json: JSON.parse(r.services_json || '[]'), settings_json: JSON.parse(r.settings_json || '{}') })));
     });
 
     app.get('/api/staff/:id', requireAuth, (req, res) => {
-      const staff = db.prepare('SELECT * FROM staff_members WHERE id = ? AND admin_id = ?').get(req.params.id, req.user.admin_id);
+      const staff = db.prepare('SELECT * FROM managed_staff_members WHERE id = ? AND admin_id = ?').get(req.params.id, req.user.admin_id);
       if (!staff) return res.status(404).json({ error: 'Not found' });
       const availability = db.prepare('SELECT * FROM staff_availability WHERE staff_id = ? ORDER BY day_of_week, start_time').all(req.params.id);
       const timeOff = db.prepare('SELECT * FROM staff_time_off WHERE staff_id = ? ORDER BY start_date').all(req.params.id);
@@ -128,19 +126,19 @@ CREATE INDEX IF NOT EXISTS idx_resource_bookings_resource ON resource_bookings(r
     app.post('/api/staff', requireAuth, (req, res) => {
       const id = uuidv4();
       const { name, email, phone, role, avatar_url, color, bio, skills_json, services_json, max_bookings_per_day, commission_pct, settings_json } = req.body;
-      db.prepare('INSERT INTO staff_members (id, admin_id, name, email, phone, role, avatar_url, color, bio, skills_json, services_json, max_bookings_per_day, commission_pct, settings_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, req.user.admin_id, name, email || '', phone || '', role || 'agent', avatar_url || '', color || '#3B82F6', bio || '', JSON.stringify(skills_json || []), JSON.stringify(services_json || []), max_bookings_per_day || 10, commission_pct || 0, JSON.stringify(settings_json || {}));
+      db.prepare('INSERT INTO managed_staff_members (id, admin_id, name, email, phone, role, avatar_url, color, bio, skills_json, services_json, max_bookings_per_day, commission_pct, settings_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, req.user.admin_id, name, email || '', phone || '', role || 'agent', avatar_url || '', color || '#3B82F6', bio || '', JSON.stringify(skills_json || []), JSON.stringify(services_json || []), max_bookings_per_day || 10, commission_pct || 0, JSON.stringify(settings_json || {}));
       audit(req, 'staff_created', { staffId: id, name });
       res.json({ id });
     });
 
     app.put('/api/staff/:id', requireAuth, (req, res) => {
       const { name, email, phone, role, avatar_url, color, bio, skills_json, services_json, is_active, max_bookings_per_day, commission_pct, settings_json } = req.body;
-      db.prepare('UPDATE staff_members SET name=?, email=?, phone=?, role=?, avatar_url=?, color=?, bio=?, skills_json=?, services_json=?, is_active=?, max_bookings_per_day=?, commission_pct=?, settings_json=? WHERE id=? AND admin_id=?').run(name, email || '', phone || '', role || 'agent', avatar_url || '', color || '#3B82F6', bio || '', JSON.stringify(skills_json || []), JSON.stringify(services_json || []), is_active ? 1 : 0, max_bookings_per_day || 10, commission_pct || 0, JSON.stringify(settings_json || {}), req.params.id, req.user.admin_id);
+      db.prepare('UPDATE managed_staff_members SET name=?, email=?, phone=?, role=?, avatar_url=?, color=?, bio=?, skills_json=?, services_json=?, is_active=?, max_bookings_per_day=?, commission_pct=?, settings_json=? WHERE id=? AND admin_id=?').run(name, email || '', phone || '', role || 'agent', avatar_url || '', color || '#3B82F6', bio || '', JSON.stringify(skills_json || []), JSON.stringify(services_json || []), is_active ? 1 : 0, max_bookings_per_day || 10, commission_pct || 0, JSON.stringify(settings_json || {}), req.params.id, req.user.admin_id);
       res.json({ message: 'Updated' });
     });
 
     app.delete('/api/staff/:id', requireAuth, (req, res) => {
-      db.prepare('DELETE FROM staff_members WHERE id = ? AND admin_id = ?').run(req.params.id, req.user.admin_id);
+      db.prepare('DELETE FROM managed_staff_members WHERE id = ? AND admin_id = ?').run(req.params.id, req.user.admin_id);
       res.json({ message: 'Deleted' });
     });
 
@@ -224,7 +222,7 @@ CREATE INDEX IF NOT EXISTS idx_resource_bookings_resource ON resource_bookings(r
 
     // ── Public: Get staff for booking ──────────────────────
     app.get('/api/staff/public/:adminId', (req, res) => {
-      const rows = db.prepare('SELECT id, name, email, role, avatar_url, color, bio, skills_json FROM staff_members WHERE admin_id = ? AND is_active = 1').all(req.params.adminId);
+      const rows = db.prepare('SELECT id, name, email, role, avatar_url, color, bio, skills_json FROM managed_staff_members WHERE admin_id = ? AND is_active = 1').all(req.params.adminId);
       res.json(rows.map(r => ({ ...r, skills_json: JSON.parse(r.skills_json || '[]') })));
     });
 
@@ -278,8 +276,8 @@ CREATE INDEX IF NOT EXISTS idx_resource_bookings_resource ON resource_bookings(r
 
     // ── Staff Dashboard Stats ──────────────────────────────
     app.get('/api/staff/stats', requireAuth, (req, res) => {
-      const total = db.prepare('SELECT count(*) as c FROM staff_members WHERE admin_id = ?').get(req.user.admin_id);
-      const active = db.prepare('SELECT count(*) as c FROM staff_members WHERE admin_id = ? AND is_active = 1').get(req.user.admin_id);
+      const total = db.prepare('SELECT count(*) as c FROM managed_staff_members WHERE admin_id = ?').get(req.user.admin_id);
+      const active = db.prepare('SELECT count(*) as c FROM managed_staff_members WHERE admin_id = ? AND is_active = 1').get(req.user.admin_id);
       const upcoming = db.prepare('SELECT count(*) as c FROM bookings WHERE admin_id = ? AND staff_id IS NOT NULL AND status = "confirmed" AND start_time > datetime("now")').get(req.user.admin_id);
       const revenue = db.prepare('SELECT SUM(amount) as r FROM bookings WHERE admin_id = ? AND status = "completed" AND start_time >= date("now", "-30 days")').get(req.user.admin_id);
       res.json({ total_staff: total.c, active_staff: active.c, upcoming_appointments: upcoming.c, monthly_revenue: revenue.r || 0 });

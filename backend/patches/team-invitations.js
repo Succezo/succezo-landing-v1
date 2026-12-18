@@ -31,7 +31,7 @@ const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 const bcrypt = require('bcryptjs');
 
-module.exports = function initTeamInvitations(app, db, auth, audit, uuidv4) {
+module.exports.init = function initTeamInvitations(app, db, auth, audit, uuidv4) {
 
   // ── Generate invite token ────────────────────────────────────
   function generateInviteToken() {

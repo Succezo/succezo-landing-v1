@@ -3,7 +3,7 @@
  */
 const notificationPreferences = {
   schema: `
-CREATE TABLE IF NOT EXISTS notification_preferences (
+CREATE TABLE IF NOT EXISTS user_notification_preferences (
   id              TEXT PRIMARY KEY,
   admin_id        TEXT NOT NULL,
   contact_id      TEXT,
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
   created_at      TEXT DEFAULT (datetime('now')),
   updated_at      TEXT DEFAULT (datetime('now'))
 );
-CREATE TABLE IF NOT EXISTS notification_templates (
+CREATE TABLE IF NOT EXISTS user_notification_templates (
   id              TEXT PRIMARY KEY,
   admin_id        TEXT NOT NULL,
   name            TEXT NOT NULL,
@@ -80,15 +80,15 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   is_active       INTEGER DEFAULT 1,
   created_at      TEXT DEFAULT (datetime('now'))
 );
-CREATE INDEX IF NOT EXISTS idx_notif_prefs_user ON notification_preferences(user_id);
+CREATE INDEX IF NOT EXISTS idx_notif_prefs_user ON user_notification_preferences(user_id);
 CREATE INDEX IF NOT EXISTS idx_notif_log_admin ON notification_log(admin_id);
-CREATE INDEX IF NOT EXISTS idx_notif_templates_admin ON notification_templates(admin_id);
+CREATE INDEX IF NOT EXISTS idx_notif_templates_admin ON user_notification_templates(admin_id);
 `,
 
   seed(db) {
-    db.exec(`INSERT OR IGNORE INTO notification_templates (id, admin_id, name, category, subject, body_text, is_default) VALUES ('nt_demo_booking', 'global', 'Booking Confirmed', 'booking', 'Your appointment is confirmed!', 'Hi {{name}},\n\nYour appointment for {{service}} on {{date}} at {{time}} has been confirmed.\n\nMeeting link: {{meeting_link}}\n\nSee you soon!', 1)`);
-    db.exec(`INSERT OR IGNORE INTO notification_templates (id, admin_id, name, category, subject, body_text, is_default) VALUES ('nt_demo_reminder', 'global', 'Appointment Reminder', 'reminder', 'Reminder: Your appointment in 1 hour', 'Hi {{name}},\n\nJust a reminder that your appointment for {{service}} starts in 1 hour.\n\nJoin here: {{meeting_link}}\n\nSee you soon!', 1)`);
-    db.exec(`INSERT OR IGNORE INTO notification_templates (id, admin_id, name, category, subject, body_text, is_default) VALUES ('nt_demo_followup', 'global', 'Follow Up', 'general', 'How was your experience?', 'Hi {{name}},\n\nThank you for your appointment! We hope you had a great experience.\n\nWe would love to hear your feedback: {{feedback_link}}\n\nBest regards!', 1)`);
+    db.exec(`INSERT OR IGNORE INTO user_notification_templates (id, admin_id, name, category, subject, body_text, is_default) VALUES ('nt_demo_booking', 'global', 'Booking Confirmed', 'booking', 'Your appointment is confirmed!', 'Hi {{name}},\n\nYour appointment for {{service}} on {{date}} at {{time}} has been confirmed.\n\nMeeting link: {{meeting_link}}\n\nSee you soon!', 1)`);
+    db.exec(`INSERT OR IGNORE INTO user_notification_templates (id, admin_id, name, category, subject, body_text, is_default) VALUES ('nt_demo_reminder', 'global', 'Appointment Reminder', 'reminder', 'Reminder: Your appointment in 1 hour', 'Hi {{name}},\n\nJust a reminder that your appointment for {{service}} starts in 1 hour.\n\nJoin here: {{meeting_link}}\n\nSee you soon!', 1)`);
+    db.exec(`INSERT OR IGNORE INTO user_notification_templates (id, admin_id, name, category, subject, body_text, is_default) VALUES ('nt_demo_followup', 'global', 'Follow Up', 'general', 'How was your experience?', 'Hi {{name}},\n\nThank you for your appointment! We hope you had a great experience.\n\nWe would love to hear your feedback: {{feedback_link}}\n\nBest regards!', 1)`);
   },
 
   init(app, db, auth, audit, uuidv4) {
@@ -96,40 +96,40 @@ CREATE INDEX IF NOT EXISTS idx_notif_templates_admin ON notification_templates(a
 
     // ── Preferences CRUD ───────────────────────────────────
     app.get('/api/notification-preferences', requireAuth, (req, res) => {
-      const rows = db.prepare('SELECT * FROM notification_preferences WHERE admin_id = ?').all(req.user.admin_id);
+      const rows = db.prepare('SELECT * FROM user_notification_preferences WHERE admin_id = ?').all(req.user.admin_id);
       res.json(rows.map(r => ({ ...r, channels_json: JSON.parse(r.channels_json || '{"email":true,"sms":false,"whatsapp":false,"push":false,"in_app":true}'), categories_json: JSON.parse(r.categories_json || '{}') })));
     });
 
     app.put('/api/notification-preferences/:id', requireAuth, (req, res) => {
       const { email_enabled, sms_enabled, whatsapp_enabled, push_enabled, in_app_enabled, channels_json, prior_notify_minutes, prior_notify_channel, digest_mode, quiet_hours_enabled, quiet_hours_start, quiet_hours_end, quiet_hours_timezone, categories_json, unsubscribed } = req.body;
-      db.prepare('UPDATE notification_preferences SET email_enabled=?, sms_enabled=?, whatsapp_enabled=?, push_enabled=?, in_app_enabled=?, channels_json=?, prior_notify_minutes=?, prior_notify_channel=?, digest_mode=?, quiet_hours_enabled=?, quiet_hours_start=?, quiet_hours_end=?, quiet_hours_timezone=?, categories_json=?, unsubscribed=?, updated_at=datetime("now") WHERE id=? AND admin_id=?').run(email_enabled ? 1 : 0, sms_enabled ? 1 : 0, whatsapp_enabled ? 1 : 0, push_enabled ? 1 : 0, in_app_enabled ? 1 : 0, JSON.stringify(channels_json || {}), prior_notify_minutes || 60, prior_notify_channel || 'email', digest_mode || 'immediate', quiet_hours_enabled ? 1 : 0, quiet_hours_start || '22:00', quiet_hours_end || '08:00', quiet_hours_timezone || 'UTC', JSON.stringify(categories_json || {}), unsubscribed ? 1 : 0, req.params.id, req.user.admin_id);
+      db.prepare('UPDATE user_notification_preferences SET email_enabled=?, sms_enabled=?, whatsapp_enabled=?, push_enabled=?, in_app_enabled=?, channels_json=?, prior_notify_minutes=?, prior_notify_channel=?, digest_mode=?, quiet_hours_enabled=?, quiet_hours_start=?, quiet_hours_end=?, quiet_hours_timezone=?, categories_json=?, unsubscribed=?, updated_at=datetime("now") WHERE id=? AND admin_id=?').run(email_enabled ? 1 : 0, sms_enabled ? 1 : 0, whatsapp_enabled ? 1 : 0, push_enabled ? 1 : 0, in_app_enabled ? 1 : 0, JSON.stringify(channels_json || {}), prior_notify_minutes || 60, prior_notify_channel || 'email', digest_mode || 'immediate', quiet_hours_enabled ? 1 : 0, quiet_hours_start || '22:00', quiet_hours_end || '08:00', quiet_hours_timezone || 'UTC', JSON.stringify(categories_json || {}), unsubscribed ? 1 : 0, req.params.id, req.user.admin_id);
       res.json({ message: 'Preferences updated' });
     });
 
     // ── Notification Templates CRUD ────────────────────────
     app.get('/api/notification-templates', requireAuth, (req, res) => {
-      const rows = db.prepare('SELECT * FROM notification_templates WHERE admin_id = ? ORDER BY category, name').all(req.user.admin_id);
+      const rows = db.prepare('SELECT * FROM user_notification_templates WHERE admin_id = ? ORDER BY category, name').all(req.user.admin_id);
       res.json(rows.map(r => ({ ...r, channels_json: JSON.parse(r.channels_json || '["email"]'), variables_json: JSON.parse(r.variables_json || '[]') })));
     });
 
     app.post('/api/notification-templates', requireAuth, (req, res) => {
       const id = uuidv4();
       const { name, category, subject, body_html, body_text, channels_json, variables_json, is_default } = req.body;
-      if (is_default) db.prepare('UPDATE notification_templates SET is_default = 0 WHERE admin_id = ?').run(req.user.admin_id);
-      db.prepare('INSERT INTO notification_templates (id, admin_id, name, category, subject, body_html, body_text, channels_json, variables_json, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, req.user.admin_id, name, category || 'general', subject, body_html || '', body_text || '', JSON.stringify(channels_json || ['email']), JSON.stringify(variables_json || []), is_default ? 1 : 0);
+      if (is_default) db.prepare('UPDATE user_notification_templates SET is_default = 0 WHERE admin_id = ?').run(req.user.admin_id);
+      db.prepare('INSERT INTO user_notification_templates (id, admin_id, name, category, subject, body_html, body_text, channels_json, variables_json, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, req.user.admin_id, name, category || 'general', subject, body_html || '', body_text || '', JSON.stringify(channels_json || ['email']), JSON.stringify(variables_json || []), is_default ? 1 : 0);
       audit(req, 'notification_template_created', { templateId: id, name });
       res.json({ id });
     });
 
     app.put('/api/notification-templates/:id', requireAuth, (req, res) => {
       const { name, category, subject, body_html, body_text, channels_json, variables_json, is_active, is_default } = req.body;
-      if (is_default) db.prepare('UPDATE notification_templates SET is_default = 0 WHERE admin_id = ?').run(req.user.admin_id);
-      db.prepare('UPDATE notification_templates SET name=?, category=?, subject=?, body_html=?, body_text=?, channels_json=?, variables_json=?, is_active=?, is_default=? WHERE id=? AND admin_id=?').run(name, category || 'general', subject, body_html || '', body_text || '', JSON.stringify(channels_json || ['email']), JSON.stringify(variables_json || []), is_active ? 1 : 0, is_default ? 1 : 0, req.params.id, req.user.admin_id);
+      if (is_default) db.prepare('UPDATE user_notification_templates SET is_default = 0 WHERE admin_id = ?').run(req.user.admin_id);
+      db.prepare('UPDATE user_notification_templates SET name=?, category=?, subject=?, body_html=?, body_text=?, channels_json=?, variables_json=?, is_active=?, is_default=? WHERE id=? AND admin_id=?').run(name, category || 'general', subject, body_html || '', body_text || '', JSON.stringify(channels_json || ['email']), JSON.stringify(variables_json || []), is_active ? 1 : 0, is_default ? 1 : 0, req.params.id, req.user.admin_id);
       res.json({ message: 'Updated' });
     });
 
     app.delete('/api/notification-templates/:id', requireAuth, (req, res) => {
-      db.prepare('DELETE FROM notification_templates WHERE id = ? AND admin_id = ?').run(req.params.id, req.user.admin_id);
+      db.prepare('DELETE FROM user_notification_templates WHERE id = ? AND admin_id = ?').run(req.params.id, req.user.admin_id);
       res.json({ message: 'Deleted' });
     });
 
@@ -154,7 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_notif_templates_admin ON notification_templates(a
 
       // Use template if provided
       if (template_id) {
-        const template = db.prepare('SELECT * FROM notification_templates WHERE id = ? AND admin_id = ?').get(template_id, req.user.admin_id);
+        const template = db.prepare('SELECT * FROM user_notification_templates WHERE id = ? AND admin_id = ?').get(template_id, req.user.admin_id);
         if (template) {
           finalSubject = this._interpolate(template.subject, data || {});
           finalBody = this._interpolate(template.body_text || template.body_html, data || {});

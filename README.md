@@ -19,7 +19,9 @@ This repository contains the BookMe landing platform distributed as Succezo Land
 
 ## Quick start
 
-Install Node.js 22 or later and npm. From the repository root run
+Before first startup set `BOOTSTRAP_ADMIN_EMAIL` and a unique `BOOTSTRAP_ADMIN_PASSWORD` (16 characters minimum, 72 bytes maximum) in the backend environment. Remove both after the administrator is created. Public setup is disabled. Check `/api/health` for failed modules before routing traffic.
+
+Install Node.js 22.12 or later and npm. From the repository root run
 
 ~~~bash
 npm ci --prefix backend
@@ -66,4 +68,8 @@ Run `npm --prefix backend test` to exercise authenticated payment requests again
 
 The production payment, shipment and Google Business screens list configured connections. Their demonstration dashboards are limited to development builds. Connection status comes from stored configuration and does not guarantee provider availability.
 
-The generic payment webhook returns HTTP 503 until signature verification and transaction processing are implemented. Push delivery reports failure when unavailable. Legacy payment fixtures require both `NODE_ENV=test` and `BOOKME_SIMULATE_PAYMENTS=1`. Never enable simulation in a deployed service.
+Configure a unique provider signing secret in each active Stripe or Razorpay integration under `config_json.webhook_secret` (at least 16 characters). Send callbacks to `/api/integrations/payment/webhook?integration_id=<id>`. The endpoint verifies signatures and records event identifiers once. It does not settle invoices or authorize fulfillment. Unsupported configurations return HTTP 503. Push delivery reports failure when unavailable. Legacy payment fixtures require both `NODE_ENV=test` and `BOOKME_SIMULATE_PAYMENTS=1`. Never enable simulation in a deployed service.
+
+## Release checks
+
+Run `npm run test:startup` from the root to exercise authentication in a disposable local database. Run `npm run test:readiness` to also require healthy module initialization. The current build fails this gate. See [startup failures](STARTUP.md) before deploying.

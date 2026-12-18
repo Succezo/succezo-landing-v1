@@ -4,6 +4,8 @@
   "description": "Complete landing page platform with booking, chat, and WhatsApp integration",
   "private": true,
   "scripts": {
+    "test:startup": "node backend/tests/startup.cjs",
+    "test:readiness": "node backend/tests/startup.cjs --strict",
     "setup": "cd backend && node setup.js",
     "dev": "cd backend && node server.js",
     "deploy": "bash deploy.sh",
@@ -16,6 +18,6 @@
     "docker:down": "docker compose down"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   }
 }

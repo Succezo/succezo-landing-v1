@@ -74,7 +74,6 @@ CREATE TABLE IF NOT EXISTS form_analytics (
   completions     INTEGER DEFAULT 0,
   abandonments    INTEGER DEFAULT 0,
   avg_time_secs   REAL DEFAULT 0,
-  PRIMARY KEY (id),
   UNIQUE(form_id, date)
 );
 CREATE TABLE IF NOT EXISTS chat_wizard_sessions (

@@ -66,3 +66,31 @@ test('signature checks bind the order and payment, and fixtures fail closed', ()
     assert.throws(() => require('../integrations/payment/'+provider)[method]({}), /simulation disabled/);
   }
 });
+
+test('signed callbacks are scoped, tamper-resistant and idempotent', async t => {
+  const webhook = require('../payment-webhook');
+  const db = new Database(':memory:');
+  db.exec(hub.schema);
+  const secret = randomBytes(32).toString('hex');
+  const app = express();
+  app.use(express.json({verify:webhook.capture}));
+  webhook.register(app, db);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => { server.close(); db.close(); });
+  for (const provider of ['stripe','razorpay']) {
+    db.prepare("INSERT INTO integrations (id,admin_id,category,provider,config_json) VALUES (?,'a','payment',?,?)")
+      .run(provider,provider,JSON.stringify({webhook_secret:secret}));
+    const body = JSON.stringify({id:'evt_1',type:'payment_intent.succeeded',data:{object:{id:'pi_1'}},
+      event:'payment.captured',payload:{payment:{entity:{id:'pay_1'}}}},null,2);
+    const headers = provider === 'stripe'
+      ? {'stripe-signature':require('stripe').webhooks.generateTestHeaderString({payload:body,secret})}
+      : {'x-razorpay-signature':createHmac('sha256',secret).update(body).digest('hex')};
+    const send = payload => fetch('http://127.0.0.1:' + server.address().port + webhook.path + '?integration_id=' + provider,
+      {method:'POST',headers:{...headers,'Content-Type':'application/json'},body:payload});
+    assert.equal((await send(body+' ')).status,400);
+    assert.deepEqual(await (await send(body)).json(),{received:true,duplicate:false});
+    assert.deepEqual(await (await send(body)).json(),{received:true,duplicate:true});
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM verified_payment_events').get().n,2);
+});

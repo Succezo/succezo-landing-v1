@@ -82,8 +82,8 @@ CREATE TABLE IF NOT EXISTS blog_post_views (
 );
 
 -- ─────────────────────────────────────────────
-// 2. GALLERY
-// ─────────────────────────────────────────────
+-- 2. GALLERY
+-- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS gallery_albums (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   admin_id INTEGER NOT NULL,
@@ -113,8 +113,8 @@ CREATE TABLE IF NOT EXISTS gallery_media (
 );
 
 -- ─────────────────────────────────────────────
-// 3. PRODUCTS / SERVICES
-// ─────────────────────────────────────────────
+-- 3. PRODUCTS / SERVICES
+-- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS products (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   admin_id INTEGER NOT NULL,
@@ -171,8 +171,8 @@ CREATE TABLE IF NOT EXISTS product_reviews (
 );
 
 -- ─────────────────────────────────────────────
-// 4. MARKETING
-// ─────────────────────────────────────────────
+-- 4. MARKETING
+-- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS marketing_campaigns (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   admin_id INTEGER NOT NULL,
@@ -280,8 +280,8 @@ CREATE TABLE IF NOT EXISTS marketing_voice_logs (
 );
 
 -- ─────────────────────────────────────────────
-// 5. UI CUSTOMIZATION
-// ─────────────────────────────────────────────
+-- 5. UI CUSTOMIZATION
+-- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS ui_themes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   admin_id INTEGER NOT NULL,
@@ -334,7 +334,7 @@ CREATE TABLE IF NOT EXISTS ui_custom_js (
 );
 
 -- ─────────────────────────────────────────────
-// 6. CART / ORDERS (for products)
+-- 6. CART / ORDERS (for products)
 -- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

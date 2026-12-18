@@ -4,7 +4,8 @@
 
 module.exports = function initBackupAPI(app, db, auth, audit) {
   const backupService = require('../services/backup-service');
-  const backup = backupService(db);
+  const path = require('path');
+  const backup = backupService(db, { dbPath: db.name, dir: path.join(path.dirname(db.name), 'backups') });
 
   app.get('/api/admin/backups', auth, (req, res) => {
     try {

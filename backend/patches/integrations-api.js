@@ -22,7 +22,7 @@ module.exports.seed = function(db) {
   // No seed data needed
 };
 
-module.exports = function initIntegrationsAPI(app, db, auth, audit, uuidv4) {
+module.exports.init = function initIntegrationsAPI(app, db, auth, audit, uuidv4) {
 
   // ── List all integration configs ──────────────────────────
   app.get('/api/integrations', auth, (req, res) => {

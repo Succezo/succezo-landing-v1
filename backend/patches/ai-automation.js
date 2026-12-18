@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS ai_media_analysis (
 function migrateAiTables() {
   const db = getDb();
   db.exec(AI_SCHEMA);
-  seedKnowledgeBase(db);
+  // Knowledge must be created for a specific page, never globally seeded.
 }
 
 function seedKnowledgeBase(db) {
