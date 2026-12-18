@@ -1,3 +1,4 @@
+import React from 'react';
 // ============================================================
 //  MISSING FEATURES BUNDLE
 //  Error pages, mobile nav, toast system, confirm dialog,

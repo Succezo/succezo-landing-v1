@@ -1533,26 +1533,34 @@ function CrmPage() {
 
 // ── Root App ───────────────────────────────────────────────
 function AppContent() {
-  const { pathname } = useLocation();
-  if (/^\/(book|manage|booking|invite|password-reset|forgot-password)(\/|$)/.test(pathname)) {
-    return <Routes>
+  return (
+    <Routes>
+      {/* PUBLIC ROUTES (no auth required) */}
       <Route path="/book/:pageId" element={<PublicBookingPage />} />
       <Route path="/manage/:token" element={<PublicBookingPage />} />
       <Route path="/booking/:token" element={<CustomerPortal />} />
       <Route path="/invite/accept" element={<InviteAcceptPage />} />
       <Route path="/password-reset" element={<EnhancedLoginPage view="reset" />} />
       <Route path="/forgot-password" element={<EnhancedLoginPage view="forgot" />} />
-    </Routes>;
-  }
+      <Route path="/verify-email" element={<EnhancedLoginPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/maintenance" element={<MaintenancePage />} />
+      <Route path="*" element={<AdminRoutes />} />
+    </Routes>
+  );
+}
+
+function AdminRoutes() {
   const { admin } = useAuth();
   const setupDone = localStorage.getItem('bookme_setup');
 
   if (!admin) {
-    return <Routes><Route path="/login" element={<EnhancedLoginPage />} /></Routes>;
+    return <Routes><Route path="/login" element={<EnhancedLoginPage />} /><Route path="*" element={<Navigate to="/login" replace />} /></Routes>;
   }
 
   if (!setupDone) {
-    return <Routes><Route path="/setup" element={<SetupWizard onComplete={(config) => { localStorage.setItem('bookme_setup', JSON.stringify(config)); window.location.href = '/dashboard'; }} />} /></Routes>;
+    return <Routes><Route path="/setup" element={<SetupWizard onComplete={(config) => { localStorage.setItem('bookme_setup', JSON.stringify(config)); window.location.href = '/dashboard'; }} />} /><Route path="*" element={<Navigate to="/setup" replace />} /></Routes>;
   }
 
   return (
@@ -1650,17 +1658,6 @@ function AppContent() {
         <Route path="maintenance-toggle" element={<MaintenanceToggle />} />
         <Route path="campaigns" element={<ModulePage title="Campaigns & Newsletters" icon="📧"><CampaignManager /></ModulePage>} />
       </Route>
-      {/* PUBLIC ROUTES (no auth required) */}
-      <Route path="/book/:pageId" element={<PublicBookingPage />} />
-      <Route path="/manage/:token" element={<PublicBookingPage />} />
-      <Route path="/booking/:token" element={<CustomerPortal />} />
-      <Route path="/invite/accept" element={<InviteAcceptPage />} />
-      <Route path="/password-reset" element={<EnhancedLoginPage view="reset" />} />
-      <Route path="/forgot-password" element={<EnhancedLoginPage view="forgot" />} />
-      <Route path="/verify-email" element={<EnhancedLoginPage view="verify" />} />
-      <Route path="/privacy" element={<PrivacyPage />} />
-      <Route path="/terms" element={<TermsPage />} />
-      <Route path="/maintenance" element={<MaintenancePage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

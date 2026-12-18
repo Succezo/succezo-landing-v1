@@ -15,7 +15,7 @@ const api = async (url, opts = {}) => {
   return r.json();
 };
 
-const navigate = useNavigate;
+
 
 // ── Shared UI
 

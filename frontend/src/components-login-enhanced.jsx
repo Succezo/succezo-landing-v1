@@ -55,10 +55,10 @@ function Spinner() {
   );
 }
 
-export default function EnhancedLoginPage() {
+export default function EnhancedLoginPage({ view: initialView = 'login' }) {
   const navigate = useNavigate();
 
-  const [view, setView] = useState('login'); // login | 2fa | forgot | reset
+  const [view, setView] = useState(initialView); // login | 2fa | forgot | reset
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
