@@ -429,24 +429,9 @@ async function sendPushNotification({ deviceToken, title, body, data, pageId, re
     metadata: data ? { data } : {}
   });
 
-  try {
-    // Push delivery would integrate with FCM/APNs here.
-    // For now we log and mark as sent. In production, use firebase-admin or web-push library.
-    console.log(`[Push] Title: "${title}", Body: "${body}", Token: ${deviceToken.substring(0, 20)}...`);
-
-    updateCommunicationStatus(logId, 'sent', {
-      provider_message_id: uuidv4(),
-      sent_at: new Date().toISOString()
-    });
-
-    return { logId, status: 'sent' };
-  } catch (err) {
-    updateCommunicationStatus(logId, 'failed', {
-      error_message: err.message,
-      sent_at: new Date().toISOString()
-    });
-    return { logId, error: err.message };
-  }
+  const error = 'Push delivery is not configured';
+  updateCommunicationStatus(logId, 'failed', { error_message: error });
+  return { logId, status: 'failed', error };
 }
 
 async function broadcastPush({ pageId, title, body, data }) {

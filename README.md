@@ -59,3 +59,11 @@ Proprietary. All rights reserved.
 ## Verification and limitations
 
 The frontend build and backend syntax checks pass. Some interface modules still use sample data and require integration validation before production use. The frontend build reports a large bundle warning.
+
+## Payment and integration checks
+
+Run `npm --prefix backend test` to exercise authenticated payment requests against a temporary SQLite database with simulated provider responses. These tests make no charges. Before deployment, verify checkout, declined payments, refunds and signed callbacks in the intended provider sandbox.
+
+The production payment, shipment and Google Business screens list configured connections. Their demonstration dashboards are limited to development builds. Connection status comes from stored configuration and does not guarantee provider availability.
+
+The generic payment webhook returns HTTP 503 until signature verification and transaction processing are implemented. Push delivery reports failure when unavailable. Legacy payment fixtures require both `NODE_ENV=test` and `BOOKME_SIMULATE_PAYMENTS=1`. Never enable simulation in a deployed service.

@@ -6,7 +6,7 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use(config => {
-  const token = localStorage.getItem('bookme_token');
+  const token = sessionStorage.getItem('bookme_token') || localStorage.getItem('bookme_token');
   if (token) config.headers.Authorization = 'Bearer ' + token;
   return config;
 });

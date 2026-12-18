@@ -55,7 +55,7 @@ function Spinner() {
   );
 }
 
-export default function EnhancedLoginPage({ view: initialView = 'login' }) {
+export default function EnhancedLoginPage({ startSession, view: initialView = 'login' }) {
   const navigate = useNavigate();
 
   const [view, setView] = useState(initialView); // login | 2fa | forgot | reset
@@ -92,10 +92,6 @@ export default function EnhancedLoginPage({ view: initialView = 'login' }) {
   const validateEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
   const validatePassword = (v) => v.length >= 8;
 
-  const storeToken = (token) => {
-    if (rememberMe) localStorage.setItem('bookme_token', token);
-    else sessionStorage.setItem('bookme_token', token);
-  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -118,7 +114,7 @@ export default function EnhancedLoginPage({ view: initialView = 'login' }) {
         setError('');
         setFailedAttempts(0);
       } else if (res.token) {
-        storeToken(res.token);
+        startSession(res, rememberMe);
         navigate('/dashboard');
       }
     } catch (err) {
@@ -146,7 +142,7 @@ export default function EnhancedLoginPage({ view: initialView = 'login' }) {
         method: 'POST',
         body: JSON.stringify({ token: codeStr, temp_token: undefined }),
       });
-      storeToken(res.token);
+      startSession(res, rememberMe);
       navigate('/dashboard');
     } catch (err) {
       setError(err.message);

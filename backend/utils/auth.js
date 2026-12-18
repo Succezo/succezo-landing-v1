@@ -18,7 +18,13 @@ function generateToken(userId, type = 'access') {
 
 function verifyToken(token, type = 'access') {
   const secret = type === 'refresh' ? config.REFRESH_TOKEN_SECRET : config.JWT_SECRET;
-  return jwt.verify(token, secret);
+  const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] });
+  // Server-issued admin sessions use id, utility-issued sessions use userId.
+  if (decoded.purpose || (decoded.type || 'access') !== type || !(decoded.userId || decoded.id)) {
+    throw new Error('Invalid token purpose');
+  }
+  decoded.userId ??= decoded.id;
+  return decoded;
 }
 
 function generatePasswordResetToken(email) {
@@ -30,7 +36,7 @@ function generateEmailVerificationToken(userId) {
 }
 
 function generateApiKey() {
-  return 'bookme_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  return 'bookme_' + require('node:crypto').randomBytes(24).toString('hex');
 }
 
 module.exports = {

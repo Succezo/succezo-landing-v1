@@ -1,3 +1,4 @@
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
 // ============================================================
 //  BOOKME – Control Center
 //  components-control-center.jsx
@@ -10,7 +11,7 @@ import { useNavigate } from 'react-router-dom';
 // ── API helpers ────────────────────────────────────────────────
 
 const API = process.env.NODE_ENV === 'production' ? '/api' : 'http://localhost:3001/api';
-const token = () => localStorage.getItem('bookme_token');
+const token = () => sessionStorage.getItem('bookme_token') || localStorage.getItem('bookme_token');
 const hdrs = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` });
 const api = async (url, opts = {}) => {
   const r = await fetch(url, { ...opts, headers: { ...hdrs(), ...(opts.headers || {}) } });
@@ -104,8 +105,6 @@ export default function ControlCenter() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(Date.now());
-  const chartRef = useRef(null);
-  const chartInstance = useRef(null);
 
   // Data state
   const [stats, setStats] = useState(null);
@@ -126,7 +125,9 @@ export default function ControlCenter() {
 
   // ── Fetch all data ───────────────────────────────────────────
 
+  const [health, setHealth] = useState(null);
   const fetchData = useCallback(async () => {
+    safe('/api/health').then(setHealth);
     setLoading(true);
     const results = await Promise.allSettled([
       safe('http://localhost:3001/api/dashboard/stats').then(d => { if (d) setStats(d); }),
@@ -160,40 +161,14 @@ export default function ControlCenter() {
 
   // ── Performance chart ────────────────────────────────────────
 
-  useEffect(() => {
-    if (!chartRef.current || !analytics) return;
-    if (chartInstance.current) chartInstance.current.destroy();
-    const ctx = chartRef.current.getContext('2d');
-    const labels = analytics.labels || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    chartInstance.current = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels,
-        datasets: [
-          { label: 'Visits', data: analytics.visits || labels.map(() => Math.floor(Math.random() * 200 + 50)), backgroundColor: '#6366f1aa' },
-          { label: 'Submissions', data: analytics.submissions || labels.map(() => Math.floor(Math.random() * 30 + 5)), backgroundColor: '#10b981aa' },
-          { label: 'Bookings', data: analytics.bookings || labels.map(() => Math.floor(Math.random() * 15 + 2)), backgroundColor: '#f59e0baa' },
-        ],
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 20, font: { size: 12 } } } },
-        scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' } }, x: { grid: { display: false } } },
-      },
-    });
-    return () => { if (chartInstance.current) chartInstance.current.destroy(); };
-  }, [analytics]);
+  const series = ['visits', 'submissions', 'bookings'];
+  const chartData = Array.isArray(analytics?.labels) ? analytics.labels.map((label, i) => ({
+    label, ...Object.fromEntries(series.map(key => [key, analytics[key]?.[i]]))
+  })).filter(row => series.some(key => Number.isFinite(row[key]))) : [];
 
   // ── Uptime calc ──────────────────────────────────────────────
 
-  const uptime = (() => {
-    try {
-      const nav = performance.getEntriesByType('navigation')[0];
-      if (nav) return Math.floor((Date.now() - nav.startTime) / 1000);
-      return Math.floor((Date.now() - performance.timeOrigin) / 1000);
-    } catch { return 0; }
-  })();
-
+  const uptime = health?.uptime;
   const fmtUptime = (s) => {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
     if (h > 0) return `${h}h ${m}m`;
@@ -390,7 +365,16 @@ export default function ControlCenter() {
           <div className="p-5">
             <div className="h-64">
               {analytics ? (
-                <canvas ref={chartRef} />
+                chartData.length ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartData}>
+                      <XAxis dataKey="label" /><YAxis /><Tooltip /><Legend />
+                      <Bar dataKey="visits" name="Visits" fill="#6366f1" />
+                      <Bar dataKey="submissions" name="Submissions" fill="#10b981" />
+                      <Bar dataKey="bookings" name="Bookings" fill="#f59e0b" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : <p role="status">No activity data available for this period.</p>
               ) : (
                 <div className="h-full flex items-center justify-center text-gray-400 text-sm">
                   Analytics data loading or not available
@@ -529,17 +513,17 @@ export default function ControlCenter() {
             <div className="p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <IconSvg name="ok" size={18} className="text-green-500" />
+                  <IconSvg name="ok" size={18} className={health?.status === 'ok' ? 'text-green-500' : 'text-gray-400'} />
                   <span className="text-sm text-gray-700">API Status</span>
                 </div>
-                <span className="text-xs text-green-600 font-medium">All checks passing</span>
+                <span className="text-xs capitalize font-medium">{health?.status || 'Unknown'}</span>
               </div>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <IconSvg name="db" size={18} className="text-green-500" />
+                  <IconSvg name="db" size={18} className="text-gray-400" />
                   <span className="text-sm text-gray-700">Database</span>
                 </div>
-                <span className="text-xs text-green-600 font-medium">Connected</span>
+                <span className="text-xs capitalize font-medium">{health?.database || 'Unknown'}</span>
               </div>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -560,7 +544,7 @@ export default function ControlCenter() {
                   <IconSvg name="alert" size={18} className="text-green-500" />
                   <span className="text-sm text-gray-700">Server Uptime</span>
                 </div>
-                <span className="text-xs text-gray-500 font-mono">{fmtUptime(uptime)}</span>
+                <span className="text-xs text-gray-500 font-mono">{Number.isFinite(uptime) ? fmtUptime(uptime) : 'Unknown'}</span>
               </div>
             </div>
           </Card>

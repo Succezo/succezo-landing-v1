@@ -9,7 +9,7 @@ function auth(req, res, next) {
   const token = authHeader.split(' ')[1];
   try {
     const decoded = verifyToken(token);
-    req.user = { id: decoded.userId, type: decoded.type };
+    req.user = { id: decoded.userId, type: decoded.type || 'access', role: decoded.role };
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Invalid or expired token' });
@@ -50,7 +50,7 @@ function optionalAuth(req, res, next) {
   const token = authHeader.split(' ')[1];
   try {
     const decoded = verifyToken(token);
-    req.user = { id: decoded.userId, type: decoded.type };
+    req.user = { id: decoded.userId, type: decoded.type || 'access', role: decoded.role };
   } catch {
     req.user = null;
   }

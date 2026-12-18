@@ -2198,7 +2198,14 @@ app.delete('/api/form-fields/:id', auth, (req, res) => {
 // ── 20. Health Check ─────────────────────────────────────────
 
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  let database = 'unavailable';
+  try {
+    if (db.prepare('SELECT 1 AS ready').get().ready === 1) database = 'connected';
+  } catch { /* Report unavailable without disclosing driver internals. */ }
+  res.set('Cache-Control', 'no-store').json({
+    status: database !== 'connected' ? 'degraded' : 'ok',
+    database, uptime: Math.floor(process.uptime()), timestamp: new Date().toISOString()
+  });
 });
 
 // ── 21. Public Page Renderer ─────────────────────────────────

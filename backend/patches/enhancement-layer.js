@@ -1832,13 +1832,16 @@ function init(app, db, auth, audit, uuid) {
   });
 
   app.get('/api/admin/users', auth, (req, res) => {
-    res.json(db.prepare('SELECT u.*, r.name as role_name FROM admin_users u LEFT JOIN admin_roles r ON u.role_id = r.id WHERE u.admin_id = ? ORDER BY u.created_at DESC').all(req.admin.id));
+    res.json(db.prepare('SELECT u.id, u.admin_id, u.role_id, u.name, u.email, u.avatar_url, u.timezone, u.language, u.permissions_json, u.is_active, u.last_login_at, u.created_at, r.name as role_name FROM admin_users u LEFT JOIN admin_roles r ON u.role_id = r.id WHERE u.admin_id = ? ORDER BY u.created_at DESC').all(req.admin.id));
   });
 
   app.post('/api/admin/users', auth, (req, res) => {
     const { name, email, password, role_id, timezone, language, permissions_json } = req.body;
     try {
-      const hash = password ? Buffer.from(password).toString('base64') : Buffer.from('admin123').toString('base64');
+      if (typeof password !== 'string' || password.length < 12 || Buffer.byteLength(password) > 72) {
+        return res.status(400).json({ error: 'Use at least 12 characters and at most 72 bytes' });
+      }
+      const hash = require('bcryptjs').hashSync(password, 12);
       const r = db.prepare('INSERT INTO admin_users (admin_id, role_id, name, email, password_hash, timezone, language, permissions_json) VALUES (?,?,?,?,?,?,?,?)').run(req.admin.id, role_id || null, name, email, hash, timezone || 'UTC', language || 'en', JSON.stringify(permissions_json || {}));
       audit(req.admin.id, 'create', 'admin_user', { id: r.lastInsertRowid, email });
       res.json({ id: r.lastInsertRowid });

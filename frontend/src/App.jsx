@@ -4,7 +4,7 @@ import { TemplateGallery, ThemeEditor, AnimationPanel, EnhancedSectionEditor,
   CounterManager, FaqManager, PricingManager, GalleryManager, TeamManager,
   TestimonialManager, PopupManager, VideoSectionEditor, CountdownSectionEditor,
   CustomCodeEditor, SeoEditor, FormBuilder, MediaLibrary, NewSectionTypeModal } from './components-enhanced.jsx';
-import IndustryTemplateBuilder from './components-industry-template-builder.jsx';
+const IndustryTemplateBuilder = React.lazy(() => import('./components-industry-template-builder.jsx'));
 import { SearchBar, SearchResults, SearchFilters, SearchAnalytics, SearchIndexManager, SearchPage } from './components-search.jsx';
 import { NotificationCenter, WorkflowBuilder, WebhooksManager, APIManager, AIChatbot, AIContentGenerator, WebhookLogs } from './components-integrations.jsx';
 import {
@@ -34,27 +34,27 @@ import {
 } from './components-enhancements.jsx';
 
 // v3 NEW FEATURES
-import FormWizardBuilder from './components-form-wizard.jsx';
-import MeetingManagement from './components-meetings.jsx';
-import StaffManagement from './components-staff.jsx';
-import InvoiceManagement from './components-invoices.jsx';
-import SurveyManagement from './components-surveys.jsx';
-import ABTestingPanel from './components-ab-testing.jsx';
-import NotificationPreferences from './components-notification-preferences.jsx';
+const FormWizardBuilder = React.lazy(() => import('./components-form-wizard.jsx'));
+const MeetingManagement = React.lazy(() => import('./components-meetings.jsx'));
+const StaffManagement = React.lazy(() => import('./components-staff.jsx'));
+const InvoiceManagement = React.lazy(() => import('./components-invoices.jsx'));
+const SurveyManagement = React.lazy(() => import('./components-surveys.jsx'));
+const ABTestingPanel = React.lazy(() => import('./components-ab-testing.jsx'));
+const NotificationPreferences = React.lazy(() => import('./components-notification-preferences.jsx'));
 
 // v4 VOIP / FUNNEL / BLOG ENHANCED
-import VoipDashboard from './components-voip.jsx';
-import FunnelDashboard from './components-funnels.jsx';
-import BlogEnhanced from './components-blog-enhanced.jsx';
+const VoipDashboard = React.lazy(() => import('./components-voip.jsx'));
+const FunnelDashboard = React.lazy(() => import('./components-funnels.jsx'));
+const BlogEnhanced = React.lazy(() => import('./components-blog-enhanced.jsx'));
 
 // v5 SECURITY LAYER
-import SecurityDashboard from './components-security.jsx';
-import IntegrationsHub from './components-integrations-hub.jsx';
-import OnboardingWizard from './components-onboarding.jsx';
-import InventoryWarehouse from './components-inventory-warehouse.jsx';
-import POSSystem from './components-pos-system.jsx';
-import SalesMarketing from './components-sales-marketing.jsx';
-import PharmaDomain from './components-pharma-domain.jsx';
+const SecurityDashboard = React.lazy(() => import('./components-security.jsx'));
+const IntegrationsHub = React.lazy(() => import('./components-integrations-hub.jsx'));
+const OnboardingWizard = React.lazy(() => import('./components-onboarding.jsx'));
+const InventoryWarehouse = React.lazy(() => import('./components-inventory-warehouse.jsx'));
+const POSSystem = React.lazy(() => import('./components-pos-system.jsx'));
+const SalesMarketing = React.lazy(() => import('./components-sales-marketing.jsx'));
+const PharmaDomain = React.lazy(() => import('./components-pharma-domain.jsx'));
 import SocialMediaHub from './components-social-media.jsx';
 import SocialMediaAdvanced from './components-social-advanced.jsx';
 import SetupWizard from './components-setup-wizard.jsx';
@@ -62,7 +62,10 @@ import EcommercePanel from './components-ecommerce.jsx';
 import SEOSuite from './components-seo-suite.jsx';
 import AnalyticsDashboard from './components-analytics-advanced.jsx';
 import CRM360 from './components-crm-360.jsx';
-import GoogleBusinessPanel from './components-google-business.jsx';
+import IntegrationStatus from './IntegrationStatus.jsx';
+const GoogleBusinessPanel = import.meta.env.DEV
+  ? React.lazy(() => import('./components-google-business.jsx'))
+  : () => <IntegrationStatus category="google" />;
 
 // v5 LOGIN + CONTROL CENTER
 import EnhancedLoginPage from './components-login-enhanced.jsx';
@@ -86,10 +89,11 @@ const AuthContext = createContext(null);
 
 function AuthProvider({ children }) {
   const [admin, setAdmin] = useState(() => {
-    const s = localStorage.getItem('bookme_admin');
-    return s ? JSON.parse(s) : null;
+    const storage = sessionStorage.getItem('bookme_token') ? sessionStorage : localStorage;
+    try { return storage.getItem('bookme_token') ? JSON.parse(storage.getItem('bookme_admin')) : null; }
+    catch { return null; }
   });
-  const [token, setToken] = useState(() => localStorage.getItem('bookme_token'));
+  const [token, setToken] = useState(() => (sessionStorage.getItem('bookme_token') || localStorage.getItem('bookme_token')));
 
   const login = async (email, password) => {
     const r = await fetch(`${API}/auth/login`, {
@@ -106,14 +110,28 @@ function AuthProvider({ children }) {
     return d.error || 'Login failed';
   };
 
+  const startSession = (data, remember) => {
+    if (!data.token || !data.admin?.id) throw new Error('Incomplete sign-in response');
+    const storage = remember ? localStorage : sessionStorage;
+    const previous = remember ? sessionStorage : localStorage;
+    previous.removeItem('bookme_token');
+    previous.removeItem('bookme_admin');
+    storage.setItem('bookme_token', data.token);
+    storage.setItem('bookme_admin', JSON.stringify(data.admin));
+    setAdmin(data.admin);
+    setToken(data.token);
+  };
+
   const logout = () => {
     setAdmin(null); setToken(null);
     localStorage.removeItem('bookme_admin');
     localStorage.removeItem('bookme_token');
+    sessionStorage.removeItem('bookme_token');
+    sessionStorage.removeItem('bookme_admin');
   };
 
   return (
-    <AuthContext.Provider value={{ admin, token, login, logout }}>
+    <AuthContext.Provider value={{ admin, token, login, logout, startSession }}>
       {children}
     </AuthContext.Provider>
   );
@@ -137,6 +155,8 @@ function useApi() {
       // Token expired
       localStorage.removeItem('bookme_admin');
       localStorage.removeItem('bookme_token');
+    sessionStorage.removeItem('bookme_token');
+    sessionStorage.removeItem('bookme_admin');
       window.location.href = '/login';
     }
     return r;
@@ -152,7 +172,7 @@ function Sidebar({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('bookme_token');
+    const token = (sessionStorage.getItem('bookme_token') || localStorage.getItem('bookme_token'));
     if (token) fetch('/api/crm/notifications', { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.json()).then(d => setNotifCount(d.filter(n => !n.read_at).length));
   }, []);
@@ -296,8 +316,8 @@ function Protected({ children }) {
 
 function LoginPage() {
   const { login } = useAuth();
-  const [email, setEmail] = useState('admin@bookme.local');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -330,7 +350,6 @@ function LoginPage() {
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
-        <p className="text-xs text-gray-400 text-center mt-6">Default: admin@bookme.local / admin123</p>
       </div>
     </div>
   );
@@ -1455,16 +1474,20 @@ function ModulePage({ title, icon, children }) {
   );
 }
 
+const PaymentShipmentCrmRouter = import.meta.env.DEV
+  ? React.lazy(() => import('./components-payment-shipment-crm.jsx').then(m => ({ default: m.PaymentShipmentCrmRouter })))
+  : ({ module }) => <IntegrationStatus category={module === 'payments' ? 'payment' : 'shipping'} />;
+
 function PaymentsPage() {
   const location = useLocation();
   const subTab = location.pathname.split('/').pop() || 'dashboard';
-  return <ModulePage title="Payments" icon="💳"><PaymentShipmentCrmRouter module="payments" subTab={subTab} /></ModulePage>;
+  return <ModulePage title="Payments" icon="💳"><PaymentShipmentCrmRouter module="payments" subTab={subTab} onSubChange={tab => window.location.assign(location.pathname.split('/').slice(0,2).join('/') + '/' + tab)} /></ModulePage>;
 }
 
 function ShipmentsPage() {
   const location = useLocation();
   const subTab = location.pathname.split('/').pop() || 'dashboard';
-  return <ModulePage title="Shipments" icon="📦"><PaymentShipmentCrmRouter module="shipments" subTab={subTab} /></ModulePage>;
+  return <ModulePage title="Shipments" icon="📦"><PaymentShipmentCrmRouter module="shipments" subTab={subTab} onSubChange={tab => window.location.assign(location.pathname.split('/').slice(0,2).join('/') + '/' + tab)} /></ModulePage>;
 }
 
 function CrmPage() {
@@ -1533,6 +1556,7 @@ function CrmPage() {
 
 // ── Root App ───────────────────────────────────────────────
 function AppContent() {
+  const { startSession } = useAuth();
   return (
     <Routes>
       {/* PUBLIC ROUTES (no auth required) */}
@@ -1540,9 +1564,9 @@ function AppContent() {
       <Route path="/manage/:token" element={<PublicBookingPage />} />
       <Route path="/booking/:token" element={<CustomerPortal />} />
       <Route path="/invite/accept" element={<InviteAcceptPage />} />
-      <Route path="/password-reset" element={<EnhancedLoginPage view="reset" />} />
-      <Route path="/forgot-password" element={<EnhancedLoginPage view="forgot" />} />
-      <Route path="/verify-email" element={<EnhancedLoginPage />} />
+      <Route path="/password-reset" element={<EnhancedLoginPage startSession={startSession} view="reset" />} />
+      <Route path="/forgot-password" element={<EnhancedLoginPage startSession={startSession} view="forgot" />} />
+      <Route path="/verify-email" element={<EnhancedLoginPage startSession={startSession} />} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/terms" element={<TermsPage />} />
       <Route path="/maintenance" element={<MaintenancePage />} />
@@ -1552,11 +1576,11 @@ function AppContent() {
 }
 
 function AdminRoutes() {
-  const { admin } = useAuth();
+  const { admin, startSession } = useAuth();
   const setupDone = localStorage.getItem('bookme_setup');
 
   if (!admin) {
-    return <Routes><Route path="/login" element={<EnhancedLoginPage />} /><Route path="*" element={<Navigate to="/login" replace />} /></Routes>;
+    return <Routes><Route path="/login" element={<EnhancedLoginPage startSession={startSession} />} /><Route path="*" element={<Navigate to="/login" replace />} /></Routes>;
   }
 
   if (!setupDone) {
@@ -1670,7 +1694,7 @@ export default function App() {
         <ToastProvider>
           <ConfirmProvider>
             <AuthProvider>
-              <AppContent />
+              <React.Suspense fallback={<p role="status">Loading…</p>}><AppContent /></React.Suspense>
             </AuthProvider>
           </ConfirmProvider>
         </ToastProvider>

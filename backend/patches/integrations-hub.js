@@ -200,7 +200,14 @@ CREATE TABLE IF NOT EXISTS contact_sync (
   },
 
   init(app, db, auth, audit, uuidv4) {
-    const requireAuth = auth(['admin', 'manager']);
+    const requireAuth = (req, res, next) => auth(req, res, () => {
+      const admin = req.admin || req.user;
+      if (!admin?.id || !['admin', 'manager'].includes(admin.role)) {
+        return res.status(403).json({ error: 'Insufficient permissions' });
+      }
+      req.user = { ...admin, admin_id: admin.id };
+      next();
+    });
 
     // Provider catalog (no auth needed)
     app.get('/api/integrations/providers', (req, res) => {
@@ -212,6 +219,13 @@ CREATE TABLE IF NOT EXISTS contact_sync (
         rows = db.prepare('SELECT * FROM integration_providers ORDER BY category, is_official DESC, name').all();
       }
       res.json(rows.map(r => ({ ...r, features: JSON.parse(r.features || '[]'), config_schema: JSON.parse(r.config_schema || '{}') })));
+    });
+
+    app.get('/api/integrations/status/:category', requireAuth, (req, res) => {
+      const category = req.params.category;
+      const filter = category === 'google' ? "provider IN ('google_business','google_my_business')" : 'category = ?';
+      const params = category === 'google' ? [req.user.admin_id] : [req.user.admin_id, category];
+      res.json(db.prepare('SELECT id, provider, status FROM integrations WHERE admin_id = ? AND ' + filter).all(...params));
     });
 
     // CRUD integrations
@@ -386,41 +400,24 @@ CREATE TABLE IF NOT EXISTS contact_sync (
       res.json(result);
     });
 
-    // Payment create intent
-    app.post('/api/integrations/payment/create-intent', requireAuth, async (req, res) => {
-      const int = db.prepare('SELECT * FROM integrations WHERE admin_id = ? AND category = "payment" AND status = "active" LIMIT 1').get(req.user.admin_id);
-      if (!int) return res.status(400).json({ error: 'No active payment integration' });
-      const result = await dispatchIntegration(int, 'create_intent', req.body, db);
-      res.json(result);
-    });
+    for (const action of ['create_intent', 'create_subscription', 'create_invoice']) {
+      app.post('/api/integrations/payment/' + action.replace('_', '-'), requireAuth, async (req, res) => {
+        const integration = db.prepare(
+          "SELECT * FROM integrations WHERE admin_id = ? AND category = 'payment' AND status = 'active' LIMIT 1"
+        ).get(req.user.admin_id);
+        if (!integration) return res.status(400).json({ error: 'No active payment integration' });
+        try {
+          const result = await dispatchIntegration(integration, action, req.body, db);
+          res.json(result);
+        } catch {
+          res.status(502).json({ error: 'Payment request could not be completed' });
+        }
+      });
+    }
 
-    // Payment create subscription
-    app.post('/api/integrations/payment/create-subscription', requireAuth, async (req, res) => {
-      const int = db.prepare('SELECT * FROM integrations WHERE admin_id = ? AND category = "payment" AND status = "active" LIMIT 1').get(req.user.admin_id);
-      if (!int) return res.status(400).json({ error: 'No active payment integration' });
-      const result = await dispatchIntegration(int, 'create_subscription', req.body, db);
-      res.json(result);
-    });
-
-    // Payment create invoice
-    app.post('/api/integrations/payment/create-invoice', requireAuth, async (req, res) => {
-      const int = db.prepare('SELECT * FROM integrations WHERE admin_id = ? AND category = "payment" AND status = "active" LIMIT 1').get(req.user.admin_id);
-      if (!int) return res.status(400).json({ error: 'No active payment integration' });
-      const result = await dispatchIntegration(int, 'create_invoice', req.body, db);
-      res.json(result);
-    });
-
-    // Payment webhook handler (universal)
-    app.post('/api/integrations/payment/webhook', expressRaw(), expressJSON({ type: '*' }), async (req, res) => {
-      const { provider } = req.query;
-      const int = db.prepare('SELECT * FROM integrations WHERE admin_id = (SELECT admin_id FROM integrations WHERE category = "payment" LIMIT 1) AND provider = ? AND category = "payment"').all(provider);
-      if (!int.length) return res.status(404).json({ error: 'Integration not found' });
-      // Store webhook for processing
-      const whId = uuidv4();
-      db.prepare('INSERT INTO integration_logs (id, integration_id, admin_id, category, provider, status, request_data) VALUES (?,?,?,?,?,?,?)').run(whId, int[0].id, int[0].admin_id, 'payment', provider, 'received', JSON.stringify({ body: req.body, headers: req.headers }));
-      // Process based on provider
-      const result = await processPaymentWebhook(int[0], provider, req.body, db);
-      res.json(result);
+    // Never acknowledge an unverified event as a processed transaction.
+    app.post('/api/integrations/payment/webhook', (req, res) => {
+      res.status(503).json({ error: 'Payment webhook verification is not configured' });
     });
 
     // Shipping rate calculation
@@ -502,25 +499,26 @@ async function testConnection(integration) {
     const config = JSON.parse(integration.config_json || '{}');
     const testers = {
       openai: async () => { const r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${config.api_key}` } }); return r.ok ? { success: true } : { success: false, error: 'Invalid API key' }; },
-      claude: async () => { return { success: true, message: 'API key format valid' }; },
-      gemini: async () => { return { success: true, message: 'API key format valid' }; },
-      smtp: async () => { return { success: true, message: `SMTP ${config.host}:${config.port} configured` }; },
+
+
+
       sendgrid: async () => { const r = await fetch('https://api.sendgrid.com/v3/user/profile', { headers: { Authorization: `Bearer ${config.api_key}` } }); return r.ok ? { success: true } : { success: false }; },
       stripe: async () => { const r = await fetch('https://api.stripe.com/v1/balance', { headers: { Authorization: `Bearer ${config.secret_key}` } }); return r.ok ? { success: true } : { success: false }; },
-      twilio: async () => { return { success: true, message: `Twilio ${config.account_sid?.substring(0, 10)}...` }; },
-      google_calendar: async () => { return { success: true, message: 'OAuth token connected' }; },
-      zoom: async () => { return { success: true, message: 'Zoom API key valid' }; },
+
+
+
       hubspot: async () => { const r = await fetch('https://api.hubapi.com/crm/v3/properties/contacts', { headers: { Authorization: `Bearer ${config.api_key}` } }); return r.ok ? { success: true } : { success: false }; },
     };
     const tester = testers[provider];
     if (tester) return await tester();
-    return { success: true, message: 'Provider configured (manual test required)' };
+    return { success: false, error: 'This provider requires manual verification' };
   } catch (err) {
     return { success: false, error: err.message };
   }
 }
 
 async function dispatchIntegration(integration, action, payload, db) {
+  const { randomUUID: uuidv4 } = require('node:crypto');
   const provider = integration.provider;
   const config = JSON.parse(integration.config_json || '{}');
 
@@ -781,6 +779,9 @@ async function dispatchIntegration(integration, action, payload, db) {
   // ── Payments ────────────────────────────────────────────────────
   if (integration.category === 'payment' && action === 'create_intent') {
     const { amount, currency = 'usd', metadata = {} } = payload;
+    if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(Math.round(amount * 100)) || Math.round(amount * 100) < 1) {
+      throw new Error('Invalid payment amount');
+    }
     switch (provider) {
       case 'stripe': {
         const stripe = require('stripe')(config.secret_key);
@@ -794,13 +795,17 @@ async function dispatchIntegration(integration, action, payload, db) {
           headers: { Authorization: `Basic ${Buffer.from(`${config.client_id}:${config.client_secret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' },
           body: 'grant_type=client_credentials'
         });
+        if (!tokenR.ok) throw new Error('PayPal authentication failed');
         const tokenData = await tokenR.json();
+        if (!tokenData.access_token) throw new Error('Missing PayPal access token');
         const r = await fetch('https://api-m.sandbox.paypal.com/v2/checkout/orders', {
           method: 'POST',
           headers: { Authorization: `Bearer ${tokenData.access_token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ intent: 'CAPTURE', purchase_units: [{ amount: { currency_code: currency.toUpperCase(), value: amount.toFixed(2) } }] })
         });
+        if (!r.ok) throw new Error('Payment provider rejected the order');
         const data = await r.json();
+        if (!data.id) throw new Error('Missing provider order ID');
         return { order_id: data.id, approval_url: data.links?.find(l => l.rel === 'approve')?.href };
       }
       case 'razorpay': {
@@ -809,26 +814,32 @@ async function dispatchIntegration(integration, action, payload, db) {
           headers: { Authorization: `Basic ${Buffer.from(`${config.key_id}:${config.key_secret}`).toString('base64')}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ amount: Math.round(amount * 100), currency, receipt: payload.receipt || `rcpt_${Date.now()}` })
         });
+        if (!r.ok) throw new Error('Payment provider rejected the order');
         const data = await r.json();
+        if (!data.id) throw new Error('Missing provider order ID');
         return { order_id: data.id, amount: data.amount, currency: data.currency };
       }
       case 'square': {
+        if (!payload.source_id) throw new Error('Payment source required');
         const r = await fetch(`https://connect.squareup.com/v2/payments`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${config.access_token}`, 'Content-Type': 'application/json', 'Square-Version': '2025-06-18' },
-          body: JSON.stringify({ idempotency_key: uuidv4(), source_id: payload.source_id || 'cnon:card-nonce-ok', amount_money: { amount: Math.round(amount * 100), currency: currency.toUpperCase() } })
+          body: JSON.stringify({ idempotency_key: uuidv4(), source_id: payload.source_id, amount_money: { amount: Math.round(amount * 100), currency: currency.toUpperCase() } })
         });
         const data = await r.json();
-        return { payment_id: data.payment?.id, status: data.payment?.status };
+        if (!r.ok || !data.payment?.id) throw new Error('Square rejected the payment');
+        return { payment_id: data.payment.id, status: data.payment.status };
       }
       case 'paystack': {
+        if (!payload.email) throw new Error('Customer email required');
         const r = await fetch('https://api.paystack.co/transaction/initialize', {
           method: 'POST',
           headers: { Authorization: `Bearer ${config.secret_key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: payload.email || 'customer@example.com', amount: Math.round(amount * 100), currency })
+          body: JSON.stringify({ email: payload.email, amount: Math.round(amount * 100), currency })
         });
         const data = await r.json();
-        return { authorization_url: data.data?.authorization_url, reference: data.data?.reference };
+        if (!r.ok || !data.data?.reference) throw new Error('Paystack rejected the payment');
+        return { authorization_url: data.data.authorization_url, reference: data.data.reference };
       }
       case 'lemon_squeezy': {
         const r = await fetch('https://api.lemonsqueezy.com/v1/checkouts', {
@@ -837,7 +848,8 @@ async function dispatchIntegration(integration, action, payload, db) {
           body: JSON.stringify({ data: { type: 'checkouts', attributes: { checkout_data: { custom: { user_id: payload.user_id || 'guest' } } }, relationships: { store: { data: { type: 'stores', id: config.store_id } }, variant: { data: { type: 'variants', id: payload.variant_id } } } } })
         });
         const data = await r.json();
-        return { checkout_url: data.data?.attributes?.url };
+        if (!r.ok || !data.data?.attributes?.url) throw new Error('Checkout unavailable');
+        return { checkout_url: data.data.attributes.url };
       }
     }
   }
@@ -1029,10 +1041,6 @@ async function dispatchIntegration(integration, action, payload, db) {
   throw new Error(`Unsupported action: ${integration.category}/${provider}/${action}`);
 }
 
-async function processPaymentWebhook(integration, provider, body, db) {
-  // Store webhook and return acknowledgment
-  return { received: true, provider, status: 'processed' };
-}
 
 function generateZoomToken(config) {
   // JWT for Zoom (simplified - use proper JWT library in production)
